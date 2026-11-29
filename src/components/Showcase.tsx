@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { type GroupId } from "../lib/groups";
 import { ease } from "../lib/motion";
 import { Heading } from "./ui";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { DiffusionTerminal } from "./DiffusionTerminal";
 import { QueryPlanViz } from "./viz/QueryPlanViz";
 import { RecommenderGate } from "./viz/RecommenderGate";
@@ -76,7 +77,26 @@ export function ShowcaseBlock({
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.7, ease }}
     >
-      {showcase.node}
+      <ErrorBoundary
+        fallback={(reset) => (
+          <div
+            role="alert"
+            className="card flex flex-col items-center gap-3 px-6 py-10 text-center"
+          >
+            <p className="text-lg font-bold text-fg">
+              This demo hit a problem on this device.
+            </p>
+            <p className="text-sm text-muted">
+              The rest of the page is unaffected.
+            </p>
+            <button onClick={reset} className="btn-ghost">
+              Try again
+            </button>
+          </div>
+        )}
+      >
+        {showcase.node}
+      </ErrorBoundary>
     </motion.div>
   );
   return showcase.wide ? (

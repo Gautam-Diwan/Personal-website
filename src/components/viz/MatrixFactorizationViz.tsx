@@ -7,7 +7,8 @@ import {
   useInView,
   useReducedMotion,
 } from "framer-motion";
-import { RotateCcw } from "lucide-react";
+import { Box, RotateCcw } from "lucide-react";
+import { claimGpu, hasWebGL, isLowPowerDevice } from "../../lib/webgl";
 import {
   EPOCHS,
   ITEMS,
@@ -671,6 +672,13 @@ export function MatrixFactorizationViz() {
   const [manualEpoch, setManualEpoch] = useState<number | null>(null);
   const [run, setRun] = useState(0);
   const labels = useRef<(HTMLSpanElement | null)[]>([]);
+  const [webgl] = useState(hasWebGL);
+  const [lowPower] = useState(isLowPowerDevice);
+  const [glLost, setGlLost] = useState(false);
+  const show3D = webgl && !glLost;
+
+  // Hold the GPU while open, so the background particle canvas steps aside
+  useEffect(() => (show3D ? claimGpu() : undefined), [show3D]);
 
   // Drive the timeline with rAF while visible
   useEffect(() => {
@@ -683,8 +691,12 @@ export function MatrixFactorizationViz() {
     let last = performance.now();
     const tick = (now: number) => {
       const dt = (now - last) / 1000;
-      last = now;
-      setT((x) => Math.min(T_END, x + dt));
+      // ~30 React updates a second: the matrices re-render a few hundred SVG
+      // nodes per update, which is too much at 60-120 Hz on a phone
+      if (dt >= 1 / 32) {
+        last = now;
+        setT((x) => Math.min(T_END, x + Math.min(dt, 0.1)));
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -751,15 +763,42 @@ export function MatrixFactorizationViz() {
           <Matrices t={time} state={state} data={data} focus={focus} />
         </div>
         <div className="relative min-h-[340px] border-t border-white/10 lg:border-l lg:border-t-0">
-          <Canvas
-            camera={{ position: [2.55, 1.75, 2.55], fov: 42 }}
-            dpr={[1, 2]}
-            gl={{ antialias: true }}
+          {show3D ? (
+            <Canvas
+              camera={{ position: [2.55, 1.75, 2.55], fov: 42 }}
+              // phones: lower resolution and no MSAA keep GPU memory small
+              dpr={lowPower ? [1, 1.5] : [1, 2]}
+              gl={{
+                antialias: !lowPower,
+                powerPreference: lowPower ? "low-power" : "default",
+              }}
+              frameloop={inView ? "always" : "never"}
+              onCreated={({ gl }) => {
+                gl.domElement.addEventListener("webglcontextlost", (e) => {
+                  e.preventDefault();
+                  setGlLost(true);
+                });
+              }}
+            >
+              <color attach="background" args={[M.bg]} />
+              <Scene stateRef={stateRef} labels={labels} reduced={reduced} />
+            </Canvas>
+          ) : (
+            <div
+              className="absolute inset-0 grid place-items-center px-8 text-center font-serif text-lg"
+              style={{ color: M.dim }}
+            >
+              <div>
+                <Box size={28} className="mx-auto mb-3" aria-hidden="true" />
+                The 3D view isn&rsquo;t available on this device, but the
+                training on the left is running for real.
+              </div>
+            </div>
+          )}
+          <div
+            className="pointer-events-none absolute inset-0 overflow-hidden font-serif text-[19px] italic"
+            hidden={!show3D}
           >
-            <color attach="background" args={[M.bg]} />
-            <Scene stateRef={stateRef} labels={labels} reduced={reduced} />
-          </Canvas>
-          <div className="pointer-events-none absolute inset-0 overflow-hidden font-serif text-[19px] italic">
             {Array.from({ length: USERS + ITEMS }, (_, i) => (
               <span
                 key={i}

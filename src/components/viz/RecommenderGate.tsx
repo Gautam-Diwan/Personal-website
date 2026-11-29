@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, RotateCcw } from "lucide-react";
 import { TechLogo } from "../TechLogo";
+import { ErrorBoundary, isChunkLoadError } from "../ErrorBoundary";
 import { ease } from "../../lib/motion";
 
 const MIN_LOADER_MS = 1900;
@@ -9,9 +10,40 @@ const MIN_LOADER_MS = 1900;
 // The heavy three.js + training chunk only downloads once the visitor opts in
 const loadViz = () =>
   Promise.all([
-    import("./MatrixFactorizationViz"),
+    // one quiet retry covers a flaky mobile connection
+    import("./MatrixFactorizationViz").catch(() =>
+      new Promise((r) => setTimeout(r, 800)).then(
+        () => import("./MatrixFactorizationViz"),
+      ),
+    ),
     new Promise((r) => setTimeout(r, MIN_LOADER_MS)),
   ]).then(([m]) => ({ default: m.MatrixFactorizationViz }));
+
+/** Shown in place of the demo if it fails to load or render. */
+function VizFallback({ error, retry }: { error: Error; retry: () => void }) {
+  const stale = isChunkLoadError(error);
+  return (
+    <div
+      className="flex min-h-[300px] flex-col items-center justify-center gap-4 rounded-2xl border border-white/15 bg-black px-6 py-10 text-center text-white"
+      role="alert"
+    >
+      <p className="font-serif text-3xl italic">
+        R ≈ UV<sup>ᵀ</sup>
+      </p>
+      <p className="max-w-md font-serif text-lg" style={{ color: M.dim }}>
+        {stale
+          ? "This demo didn’t finish loading. A fresh page load fixes it."
+          : "This demo couldn’t start on this device. Everything else on the page still works."}
+      </p>
+      <button
+        onClick={stale ? () => window.location.reload() : retry}
+        className="flex items-center gap-1.5 rounded-lg border border-white/25 px-4 py-2 text-sm transition-colors hover:bg-white/10"
+      >
+        <RotateCcw size={14} /> {stale ? "Reload page" : "Try again"}
+      </button>
+    </div>
+  );
+}
 
 const M = {
   blue: "#58C4DD",
@@ -122,8 +154,14 @@ function FunkyLoader() {
 
 export function RecommenderGate() {
   const [state, setState] = useState<"ask" | "open">("ask");
+  const [attempt, setAttempt] = useState(0);
   const reduced = useReducedMotion();
-  const Viz = useMemo(() => (state === "open" ? lazy(loadViz) : null), [state]);
+  // a fresh lazy() per attempt: React caches a rejected import otherwise
+  const Viz = useMemo(
+    () => (state === "open" ? lazy(loadViz) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state, attempt],
+  );
 
   return (
     <AnimatePresence mode="wait" initial={false}>
@@ -177,7 +215,14 @@ export function RecommenderGate() {
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3 }}
         >
-          <Suspense fallback={<FunkyLoader />}>{Viz && <Viz />}</Suspense>
+          <ErrorBoundary
+            onReset={() => setAttempt((a) => a + 1)}
+            fallback={(reset, error) => (
+              <VizFallback error={error} retry={reset} />
+            )}
+          >
+            <Suspense fallback={<FunkyLoader />}>{Viz && <Viz />}</Suspense>
+          </ErrorBoundary>
         </motion.div>
       )}
     </AnimatePresence>
