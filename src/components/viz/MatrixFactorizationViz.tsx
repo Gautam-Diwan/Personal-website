@@ -790,8 +790,8 @@ export function MatrixFactorizationViz() {
             >
               <div>
                 <Box size={28} className="mx-auto mb-3" aria-hidden="true" />
-                The 3D view isn&rsquo;t available on this device, but the
-                training on the left is running for real.
+                The 3D view isn&rsquo;t available on this device. The training
+                in the matrices is still running for real.
               </div>
             </div>
           )}
@@ -817,6 +817,7 @@ export function MatrixFactorizationViz() {
           </div>
           <div
             className="pointer-events-none absolute left-4 top-4 font-serif text-base"
+            hidden={!show3D}
             style={{ color: M.dim }}
           >
             <span style={{ color: M.blue }}>u</span> users ·{" "}
