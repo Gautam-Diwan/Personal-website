@@ -14,6 +14,7 @@ import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
 import { CursorDot } from "./components/layout/CursorDot";
 import { SmoothScroll } from "./components/layout/SmoothScroll";
+import { DocumentMeta } from "./components/layout/DocumentMeta";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HomePage } from "./pages/HomePage";
 import { AboutPage } from "./pages/AboutPage";
@@ -29,6 +30,7 @@ function RootLayout() {
   return (
     <DarkModeProvider>
       <SmoothScroll />
+      <DocumentMeta />
       <SceneBackground />
       <Navbar />
       <motion.main

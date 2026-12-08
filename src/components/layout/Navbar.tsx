@@ -196,11 +196,11 @@ export function Navbar() {
             <Linkedin size={19} style={{ color: "#0A66C2" }} />
           </a>
           <a
-            href="mailto:gdiwan@cs.cmu.edu"
+            href="mailto:gautam.diwan.work@gmail.com"
             onClick={() => playPop(1.3)}
             className={`${iconBtn} hidden sm:grid`}
-            aria-label="Email gdiwan@cs.cmu.edu"
-            title="gdiwan@cs.cmu.edu"
+            aria-label="Email gautam.diwan.work@gmail.com"
+            title="gautam.diwan.work@gmail.com"
           >
             <Mail size={19} />
           </a>
@@ -251,10 +251,10 @@ export function Navbar() {
             ))}
             <li className="flex items-center gap-1 py-2.5 sm:hidden">
               <a
-                href="mailto:gdiwan@cs.cmu.edu"
+                href="mailto:gautam.diwan.work@gmail.com"
                 className="mr-auto flex items-center gap-2 py-1 text-base font-bold text-fg"
               >
-                <Mail size={18} /> gdiwan@cs.cmu.edu
+                <Mail size={18} /> gautam.diwan.work@gmail.com
               </a>
               <a
                 href="https://linkedin.com/in/gautamdiwan"

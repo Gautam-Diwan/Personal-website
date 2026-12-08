@@ -109,7 +109,7 @@ export function CareerStrip({ experiences }: { experiences: Experience[] }) {
             start: "top top",
             end: () => `+=${distance()}`,
             pin: true,
-            scrub: 0.5,
+            scrub: true, // Lenis already smooths the scroll; no second layer of lag
             anticipatePin: 1,
             invalidateOnRefresh: true,
             onUpdate: (self) =>

@@ -104,11 +104,11 @@ export function Footer() {
             backend, platform, and AI. Based in Pittsburgh, open to relocation.
           </p>
           <a
-            href="mailto:gdiwan@cs.cmu.edu"
+            href="mailto:gautam.diwan.work@gmail.com"
             onClick={() => playPop(1.1)}
             className="btn-primary mt-7"
           >
-            gdiwan@cs.cmu.edu <ArrowUpRight size={17} />
+            gautam.diwan.work@gmail.com <ArrowUpRight size={17} />
           </a>
         </div>
 
@@ -185,7 +185,7 @@ export function Footer() {
               </a>
             </li>
             <li>
-              <a href="mailto:gdiwan@cs.cmu.edu" className={`${link} text-fg`}>
+              <a href="mailto:gautam.diwan.work@gmail.com" className={`${link} text-fg`}>
                 <Mail size={17} strokeWidth={2.5} /> Email
               </a>
             </li>

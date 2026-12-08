@@ -15,7 +15,9 @@ export function SmoothScroll() {
   useEffect(() => {
     const lenis = new Lenis({
       autoRaf: true,
-      lerp: 0.1,
+      // 0.1 (the default) closes 10% of the gap each frame and settles in ~370ms,
+      // which reads as sluggish on a trackpad; 0.2 settles in ~170ms and stays smooth
+      lerp: 0.2,
       anchors: true,
       stopInertiaOnNavigate: true,
     });

@@ -176,7 +176,7 @@ function Hero() {
             className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4"
           >
             <a
-              href="mailto:gdiwan@cs.cmu.edu"
+              href="mailto:gautam.diwan.work@gmail.com"
               onClick={() => playPop(1.1)}
               className="inline-flex items-center gap-2 rounded-lg px-5 py-3 text-base font-extrabold transition-transform hover:-translate-y-0.5 active:translate-y-0"
               style={{
@@ -766,7 +766,7 @@ function Contact() {
         </RevealItem>
         <RevealItem className="mt-8 flex flex-wrap items-center gap-6">
           <a
-            href="mailto:gdiwan@cs.cmu.edu"
+            href="mailto:gautam.diwan.work@gmail.com"
             onClick={() => playPop(1.1)}
             className="inline-flex items-center gap-2 rounded-lg px-5 py-3 text-base font-extrabold transition-transform hover:-translate-y-0.5"
             style={{
@@ -774,7 +774,7 @@ function Contact() {
               color: "rgb(var(--bg))",
             }}
           >
-            gdiwan@cs.cmu.edu <ArrowUpRight size={17} />
+            gautam.diwan.work@gmail.com <ArrowUpRight size={17} />
           </a>
           <a
             href="https://linkedin.com/in/gautamdiwan"
