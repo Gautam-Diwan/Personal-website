@@ -9,6 +9,7 @@ import {
 import { ChevronUp, type LucideIcon } from "lucide-react";
 import { ease } from "../lib/motion";
 import { playPop } from "../lib/sound";
+import { getLenis } from "../lib/scroll";
 
 export type IndexSection = {
   id: string;
@@ -40,6 +41,16 @@ function scrollToSection(id: string, reduced: boolean | null) {
     el.getBoundingClientRect().top + window.scrollY - SCROLL_OFFSET,
   );
   running?.stop();
+  const lenis = getLenis();
+  if (lenis) {
+    // Lenis glides there and hands control back the moment the visitor scrolls
+    lenis.scrollTo(target, {
+      immediate: !!reduced,
+      duration: Math.min(1.1, 0.45 + Math.abs(target - window.scrollY) / 4000),
+      easing: (t) => 1 - Math.pow(1 - t, 4),
+    });
+    return;
+  }
   if (reduced) {
     window.scrollTo(0, target);
     return;
@@ -314,7 +325,10 @@ function MobileIndex({
               <p className="px-4 pb-1 pt-3 text-[11px] font-extrabold uppercase tracking-[0.14em] text-muted">
                 On this page
               </p>
-              <ul className="max-h-[50svh] overflow-y-auto px-2 pb-1">
+              <ul
+                data-lenis-prevent
+                className="max-h-[50svh] overflow-y-auto px-2 pb-1"
+              >
                 {sections.map((s, i) => {
                   const isActive = i === activeIndex;
                   const Icon = s.icon;

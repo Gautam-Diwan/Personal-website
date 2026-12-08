@@ -13,6 +13,7 @@ import {
 import { GROUP_BY_ID, type GroupId } from "../lib/groups";
 import { ease, fadeUp, stagger } from "../lib/motion";
 import { playPop } from "../lib/sound";
+import { DenoiseText } from "../components/DenoiseText";
 import { PageContainer } from "../components/ui";
 import { TechLogo } from "../components/TechLogo";
 
@@ -163,7 +164,10 @@ export function HomePage() {
             </span>
             <h1 className="text-[clamp(2.4rem,7vw,4.4rem)] font-black leading-[1.02] tracking-[-0.03em] text-fg">
               Hi, I&rsquo;m{" "}
-              <span style={{ color: "rgb(var(--accent))" }}>Gautam</span>.
+              <span style={{ color: "rgb(var(--accent))" }}>
+                <DenoiseText text="Gautam" delay={350} />
+              </span>
+              .
             </h1>
           </motion.div>
 

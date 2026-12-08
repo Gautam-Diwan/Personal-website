@@ -1,4 +1,12 @@
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
+import {
+  motion,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+  type MotionValue,
+} from "framer-motion";
 import {
   ArrowUpRight,
   Linkedin,
@@ -15,15 +23,82 @@ const kicker = "text-sm font-extrabold uppercase tracking-[0.14em] text-muted";
 const link =
   "inline-flex items-center gap-2 text-base font-bold underline decoration-transparent decoration-2 underline-offset-4 transition-colors hover:decoration-current";
 
+const WORDS: { text: string; accent?: boolean }[] = [
+  { text: "Let\u2019s" },
+  { text: "build" },
+  { text: "something" },
+  { text: "fast", accent: true },
+];
+
+function Word({
+  progress,
+  range,
+  accent,
+  children,
+}: {
+  progress: MotionValue<number>;
+  range: [number, number];
+  accent?: boolean;
+  children: React.ReactNode;
+}) {
+  const opacity = useTransform(progress, range, [0.18, 1]);
+  return (
+    <motion.span
+      style={{ opacity, color: accent ? "rgb(var(--accent))" : undefined }}
+    >
+      {children}
+    </motion.span>
+  );
+}
+
+/** The sign-off fills in word by word as the page reaches the bottom. */
+function FillHeadline() {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const reduced = useReducedMotion();
+  const { scrollYProgress } = useScroll({
+    target: ref,
+    offset: ["start 95%", "start 55%"],
+  });
+  const cls =
+    "text-3xl font-black leading-tight tracking-tight text-fg sm:text-4xl";
+  if (reduced)
+    return (
+      <p className={cls}>
+        Let&rsquo;s build something{" "}
+        <span style={{ color: "rgb(var(--accent))" }}>fast</span>.
+      </p>
+    );
+  const n = WORDS.length;
+  return (
+    <p ref={ref} className={cls}>
+      {WORDS.map((w, i) => (
+        <span key={w.text}>
+          <Word
+            progress={scrollYProgress}
+            range={[i / n, (i + 1) / n]}
+            accent={w.accent}
+          >
+            {w.text}
+          </Word>
+          {i < n - 1 ? (
+            " "
+          ) : (
+            <Word progress={scrollYProgress} range={[(n - 1) / n, 1]}>
+              .
+            </Word>
+          )}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export function Footer() {
   return (
     <footer className="relative mt-24 border-t hairline pb-20 xl:pb-0">
       <div className="mx-auto grid max-w-page gap-12 px-4 py-16 sm:px-6 md:grid-cols-[1.5fr_1fr_1fr]">
         <div>
-          <p className="text-3xl font-black leading-tight tracking-tight text-fg sm:text-4xl">
-            Let&rsquo;s build something{" "}
-            <span style={{ color: "rgb(var(--accent))" }}>fast</span>.
-          </p>
+          <FillHeadline />
           <p className="mt-4 max-w-md text-base leading-relaxed text-muted">
             Open to full-time software engineering roles across product,
             backend, platform, and AI. Based in Pittsburgh, open to relocation.

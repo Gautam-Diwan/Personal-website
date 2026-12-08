@@ -13,6 +13,7 @@ import { SceneBackground } from "./components/layout/SceneBackground";
 import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
 import { CursorDot } from "./components/layout/CursorDot";
+import { SmoothScroll } from "./components/layout/SmoothScroll";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HomePage } from "./pages/HomePage";
 import { AboutPage } from "./pages/AboutPage";
@@ -27,6 +28,7 @@ function RootLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   return (
     <DarkModeProvider>
+      <SmoothScroll />
       <SceneBackground />
       <Navbar />
       <motion.main

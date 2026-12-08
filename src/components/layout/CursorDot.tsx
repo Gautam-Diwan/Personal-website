@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { motion, useMotionValue, useSpring } from "framer-motion";
+import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
+import { onScrollVelocity } from "../../lib/scroll";
 
 const SIZE = 4;
 const RING = 34;
@@ -23,6 +24,17 @@ export function CursorDot() {
   const spring = { stiffness: 380, damping: 34, mass: 0.6 };
   const x = useSpring(mx, spring);
   const y = useSpring(my, spring);
+  // scroll speed stretches the dot along the scroll axis, like a motion trail
+  const speed = useMotionValue(0);
+  const stretch = useSpring(speed, { stiffness: 300, damping: 26 });
+  const scaleY = useTransform(
+    stretch,
+    (v) => 1 + Math.min(Math.abs(v) / 10, 2.6),
+  );
+  const scaleX = useTransform(
+    stretch,
+    (v) => 1 - Math.min(Math.abs(v) / 90, 0.3),
+  );
 
   useEffect(() => {
     const mq = window.matchMedia(
@@ -33,6 +45,16 @@ export function CursorDot() {
     mq.addEventListener("change", update);
     return () => mq.removeEventListener("change", update);
   }, []);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let idle = 0;
+    return onScrollVelocity((v) => {
+      speed.set(v);
+      clearTimeout(idle);
+      idle = window.setTimeout(() => speed.set(0), 90);
+    });
+  }, [enabled, speed]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -81,18 +103,20 @@ export function CursorDot() {
       transition={t}
     >
       {/* filled dot, the resting state */}
-      <motion.span
-        className="absolute rounded-full"
-        style={{
-          width: SIZE,
-          height: SIZE,
-          left: -SIZE / 2,
-          top: -SIZE / 2,
-          background: "rgb(var(--accent))",
-        }}
-        animate={{ opacity: hovering ? 0 : 1, scale: hovering ? 0.4 : 1 }}
-        transition={t}
-      />
+      <motion.span className="absolute left-0 top-0" style={{ scaleX, scaleY }}>
+        <motion.span
+          className="absolute rounded-full"
+          style={{
+            width: SIZE,
+            height: SIZE,
+            left: -SIZE / 2,
+            top: -SIZE / 2,
+            background: "rgb(var(--accent))",
+          }}
+          animate={{ opacity: hovering ? 0 : 1, scale: hovering ? 0.4 : 1 }}
+          transition={t}
+        />
+      </motion.span>
       {/* outline ring over anything clickable, so it reads on any colour */}
       <motion.span
         className="absolute rounded-full border-2"

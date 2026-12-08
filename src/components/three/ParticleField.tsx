@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { buildShape } from "./shapes";
 import { GROUPS, GROUP_BY_ID, type SceneShape } from "../../lib/groups";
+import { getScrollVelocity } from "../../lib/scroll";
 
 type Props = {
   shape: SceneShape;
@@ -18,10 +19,13 @@ const vertex = /* glsl */ `
   uniform float uTime;
   uniform float uSize;
   uniform float uPixelRatio;
+  uniform float uVel;
   varying vec3 vColor;
   varying float vTwinkle;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    // scroll speed smears points vertically, each by its own amount, then they settle back
+    mv.y += uVel * (aRand - 0.5) * 1.4;
     float tw = 0.65 + 0.35 * sin(uTime * 1.6 + aRand * 6.2831);
     gl_PointSize = uSize * uPixelRatio * (0.6 + aRand * 0.8) * tw / -mv.z;
     gl_Position = projectionMatrix * mv;
@@ -81,6 +85,7 @@ function Points({ shape, isDark, reducedMotion, align }: Props) {
   const group = useRef<THREE.Group>(null);
   const geometry = useMemo(() => new THREE.BufferGeometry(), []);
   const target = useRef<{ pos: Float32Array; col: Float32Array } | null>(null);
+  const speed = useRef(0);
 
   const material = useMemo(
     () =>
@@ -94,6 +99,7 @@ function Points({ shape, isDark, reducedMotion, align }: Props) {
           uSize: { value: 26 },
           uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
           uOpacity: { value: 0.9 },
+          uVel: { value: 0 },
         },
       }),
     [],
@@ -131,6 +137,12 @@ function Points({ shape, isDark, reducedMotion, align }: Props) {
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     material.uniforms.uTime.value += reducedMotion ? 0 : dt;
+    // eased scroll speed in [-1, 1]: rises with the scroll, decays smoothly after it stops
+    const v = reducedMotion
+      ? 0
+      : Math.max(-1, Math.min(1, getScrollVelocity() / 45));
+    speed.current += (v - speed.current) * (1 - Math.exp(-dt * 7));
+    material.uniforms.uVel.value = speed.current;
     const t = target.current;
     const posAttr = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
     const colAttr = geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
@@ -148,7 +160,7 @@ function Points({ shape, isDark, reducedMotion, align }: Props) {
 
     const g = group.current;
     if (!g) return;
-    if (!reducedMotion) g.rotation.y += dt * 0.09;
+    if (!reducedMotion) g.rotation.y += dt * (0.09 + Math.abs(speed.current) * 0.9);
     const px = reducedMotion ? 0 : state.pointer.x;
     const py = reducedMotion ? 0 : state.pointer.y;
     g.rotation.x += ((shape === "ai" ? 0.5 : 0.12) - py * 0.18 - g.rotation.x) * 0.04;

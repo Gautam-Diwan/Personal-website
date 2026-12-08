@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, MousePointerClick } from "lucide-react";
 import { GROUPS } from "../lib/groups";
 import { fadeUp, stagger } from "../lib/motion";
 import { playPop } from "../lib/sound";
+import { scrollToTarget } from "../lib/scroll";
 import { PageContainer } from "../components/ui";
 import { SectionIndex, type IndexSection } from "../components/SectionIndex";
 import { SHOWCASES, ShowcaseBlock } from "../components/Showcase";
@@ -19,6 +20,7 @@ const shortName = (label: string, short: string) =>
   short === "ML" || short === "AI" ? short : label;
 
 export function VisualizationsPage() {
+  const reduced = useReducedMotion();
   const sections: IndexSection[] = [
     { id: "intro", label: "Visualizations", icon: MousePointerClick },
     ...ENTRIES.map(({ group }) => ({
@@ -79,9 +81,8 @@ export function VisualizationsPage() {
                       onClick={(e) => {
                         e.preventDefault();
                         playPop(0.9 + i * 0.08);
-                        document
-                          .getElementById(`viz-${group.id}`)
-                          ?.scrollIntoView({ behavior: "smooth" });
+                        const el = document.getElementById(`viz-${group.id}`);
+                        if (el) scrollToTarget(el, { reduced });
                       }}
                       className="inline-flex items-center gap-2 rounded-full bg-tile px-3.5 py-2 text-sm font-extrabold transition-transform hover:-translate-y-0.5"
                       style={{ color: `rgb(var(${group.cssVar}))` }}
