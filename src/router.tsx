@@ -13,6 +13,9 @@ import { SceneBackground } from "./components/layout/SceneBackground";
 import { Navbar } from "./components/layout/Navbar";
 import { Footer } from "./components/layout/Footer";
 import { CursorDot } from "./components/layout/CursorDot";
+import { SmoothScroll } from "./components/layout/SmoothScroll";
+import { DocumentMeta } from "./components/layout/DocumentMeta";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HomePage } from "./pages/HomePage";
 import { AboutPage } from "./pages/AboutPage";
 import { GroupPage } from "./pages/GroupPage";
@@ -26,6 +29,8 @@ function RootLayout() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   return (
     <DarkModeProvider>
+      <SmoothScroll />
+      <DocumentMeta />
       <SceneBackground />
       <Navbar />
       <motion.main
@@ -35,12 +40,41 @@ function RootLayout() {
         transition={{ duration: 0.5, ease }}
         className="min-h-screen"
       >
-        <Outlet />
+        <ErrorBoundary key={pathname} fallback={() => <PageError />}>
+          <Outlet />
+        </ErrorBoundary>
       </motion.main>
       <Footer />
       <Toaster theme="system" />
       <CursorDot />
     </DarkModeProvider>
+  );
+}
+
+/** Last line of defence: a page crashed, but the navbar and footer still work. */
+function PageError() {
+  return (
+    <PageContainer className="flex min-h-[70svh] items-center pb-20 pt-32">
+      <div className="max-w-[40rem]">
+        <h1 className="text-[clamp(2.2rem,6vw,3.6rem)] font-black leading-[1.05] tracking-[-0.03em] text-fg">
+          Something on this page broke.
+        </h1>
+        <p className="mt-5 text-lg leading-relaxed text-muted">
+          Reloading usually fixes it. If not, the rest of the site still works.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-6">
+          <button
+            onClick={() => window.location.reload()}
+            className="btn-primary"
+          >
+            Reload page
+          </button>
+          <Link to="/" className="btn-ghost">
+            Back home
+          </Link>
+        </div>
+      </div>
+    </PageContainer>
   );
 }
 

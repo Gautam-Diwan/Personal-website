@@ -8,6 +8,7 @@ import {
 import { Power } from "lucide-react";
 import { useDarkMode } from "../../contexts/DarkModeContext";
 import { brandColor, iconFor } from "../../lib/techIcons";
+import { loadGsap } from "../../lib/scroll";
 
 /*
  * Request lifecycle through a CQRS microservice stack (modeled on the Cloud Bookstore
@@ -17,7 +18,14 @@ import { brandColor, iconFor } from "../../lib/techIcons";
  */
 
 type NodeId =
-  "client" | "bff" | "cmd" | "qry" | "rec" | "rds" | "kafka" | "mongo";
+  | "client"
+  | "bff"
+  | "cmd"
+  | "qry"
+  | "rec"
+  | "rds"
+  | "kafka"
+  | "mongo";
 /** Brand mark shown inside each node (BFF and services ran on EKS in the original project). */
 const NODE_LOGO: Record<NodeId, string> = {
   client: "React",
@@ -42,6 +50,17 @@ const NODES: Record<
   rds: { x: 678, y: 60, label: "RDS", sub: "Postgres · source" },
   kafka: { x: 872, y: 60, label: "Kafka", sub: "CRM events" },
   mongo: { x: 678, y: 175, label: "MongoDB", sub: "read model" },
+};
+/** Hops from the client, so the diagram can draw itself in request order. */
+const DEPTH: Record<NodeId, number> = {
+  client: 0,
+  bff: 1,
+  cmd: 2,
+  qry: 2,
+  rec: 2,
+  rds: 3,
+  mongo: 3,
+  kafka: 4,
 };
 const NW = 160;
 const NH = 50;
@@ -303,6 +322,69 @@ export function RequestFlowViz() {
     return () => clearInterval(t);
   }, [inView, auto, reduced, send]);
 
+  // First time the diagram scrolls into view, draw it in hop by hop, the way a
+  // request travels: client, BFF, services, then the data stores behind them.
+  const svgRef = useRef<SVGSVGElement>(null);
+  const drawIn = useRef<{ play: () => void } | null>(null);
+  const inViewNow = useRef(inView);
+  inViewNow.current = inView;
+  useEffect(() => {
+    if (reduced) return;
+    let cancelled = false;
+    let revert: (() => void) | undefined;
+    loadGsap().then(({ gsap }) => {
+      const svg = svgRef.current;
+      if (cancelled || !svg) return;
+      const ctx = gsap.context(() => {
+        const hop = 0.26;
+        const tl = gsap.timeline({ paused: true });
+        svg.querySelectorAll<SVGGElement>("[data-node]").forEach((el) => {
+          const d = Number(el.dataset.depth);
+          tl.from(
+            el,
+            {
+              opacity: 0,
+              scale: 0.86,
+              transformOrigin: "50% 50%",
+              duration: 0.35,
+              ease: "back.out(2)",
+            },
+            d * hop,
+          );
+        });
+        svg.querySelectorAll<SVGLineElement>("[data-edge]").forEach((el) => {
+          const d = Number(el.dataset.depth);
+          tl.from(
+            el,
+            { drawSVG: "0%", duration: hop, ease: "none" },
+            d * hop + 0.12,
+          );
+        });
+        tl.from(
+          svg.querySelectorAll("[data-late]"),
+          { opacity: 0, duration: 0.4 },
+          4 * hop,
+        );
+        tl.eventCallback("onComplete", () => {
+          tl.revert(); // hand every attribute back to React
+        });
+        drawIn.current = tl;
+        // GSAP may arrive after the diagram is already on screen
+        if (inViewNow.current) tl.play();
+      }, svg);
+      revert = () => ctx.revert();
+    });
+    return () => {
+      cancelled = true;
+      drawIn.current = null;
+      revert?.();
+    };
+  }, [reduced]);
+  useEffect(() => {
+    if (!inView || !drawIn.current) return;
+    drawIn.current.play();
+  }, [inView]);
+
   const manual = (fn: () => void) => () => {
     setAuto(false);
     fn();
@@ -371,6 +453,7 @@ export function RequestFlowViz() {
       <div>
         <div className="overflow-x-auto border-b hairline px-4 py-5">
           <svg
+            ref={svgRef}
             viewBox="0 0 960 350"
             className="mx-auto w-full min-w-[620px] max-w-[1040px]"
             role="img"
@@ -379,6 +462,8 @@ export function RequestFlowViz() {
             {EDGES.map(([a, b]) => (
               <line
                 key={a + b}
+                data-edge
+                data-depth={DEPTH[a]}
                 x1={center(a).x}
                 y1={center(a).y}
                 x2={center(b).x}
@@ -394,6 +479,7 @@ export function RequestFlowViz() {
             ))}
             {/* ETL CronJob: RDS → Mongo */}
             <path
+              data-late
               d={ETL_PATH}
               fill="none"
               stroke="rgb(var(--line) / 0.35)"
@@ -401,6 +487,7 @@ export function RequestFlowViz() {
               strokeDasharray="5 5"
             />
             <text
+              data-late
               x={NODES.rds.x + 118}
               y={(NODES.rds.y + NODES.mongo.y) / 2 + 4}
               className="font-mono"
@@ -426,6 +513,7 @@ export function RequestFlowViz() {
 
             {/* Circuit breaker on the BFF → recs edge */}
             <g
+              data-late
               transform={`translate(${(NODES.bff.x + NODES.rec.x) / 2 + 10} ${(NODES.bff.y + NODES.rec.y) / 2 + 6})`}
             >
               <rect
@@ -455,7 +543,7 @@ export function RequestFlowViz() {
               const active = activeNodes.has(id);
               const down = id === "rec" && !recsUp;
               return (
-                <g key={id}>
+                <g key={id} data-node data-depth={DEPTH[id]}>
                   <rect
                     x={n.x - NW / 2}
                     y={n.y - NH / 2}
@@ -556,7 +644,9 @@ export function RequestFlowViz() {
                     <span className="w-10 shrink-0 font-semibold text-fg">
                       {e.method}
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-fg">{e.url}</span>
+                    <span className="min-w-0 flex-1 truncate text-fg">
+                      {e.url}
+                    </span>
                     <span
                       className="shrink-0 rounded px-1.5 py-0.5 font-semibold"
                       style={{

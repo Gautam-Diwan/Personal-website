@@ -1,29 +1,46 @@
 import { Link } from "@tanstack/react-router";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, MousePointerClick } from "lucide-react";
 import { GROUPS } from "../lib/groups";
 import { fadeUp, stagger } from "../lib/motion";
 import { playPop } from "../lib/sound";
+import { scrollToTarget } from "../lib/scroll";
 import { PageContainer } from "../components/ui";
 import { SectionIndex, type IndexSection } from "../components/SectionIndex";
-import { SHOWCASES, ShowcaseBlock } from "../components/Showcase";
+import {
+  EXTRA_SHOWCASES,
+  SHOWCASES,
+  ShowcaseBlock,
+} from "../components/Showcase";
 
 /* Every domain's interactive demo on one page, in domain order. */
-
-const ENTRIES = GROUPS.flatMap((g) => {
-  const showcase = SHOWCASES[g.id];
-  return showcase ? [{ group: g, showcase }] : [];
-});
 
 const shortName = (label: string, short: string) =>
   short === "ML" || short === "AI" ? short : label;
 
+const ENTRIES = GROUPS.flatMap((g) => {
+  const main = SHOWCASES[g.id];
+  const name = shortName(g.label, g.short);
+  return [
+    ...(main
+      ? [{ group: g, showcase: main, id: `viz-${g.id}`, label: name }]
+      : []),
+    ...(EXTRA_SHOWCASES[g.id] ?? []).map((x) => ({
+      group: g,
+      showcase: x,
+      id: `viz-${g.id}-${x.id}`,
+      label: `${name}: ${x.label}`,
+    })),
+  ];
+});
+
 export function VisualizationsPage() {
+  const reduced = useReducedMotion();
   const sections: IndexSection[] = [
     { id: "intro", label: "Visualizations", icon: MousePointerClick },
-    ...ENTRIES.map(({ group }) => ({
-      id: `viz-${group.id}`,
-      label: shortName(group.label, group.short),
+    ...ENTRIES.map(({ group, id, label }) => ({
+      id,
+      label,
       icon: group.icon,
       color: group.cssVar,
     })),
@@ -52,9 +69,9 @@ export function VisualizationsPage() {
               variants={fadeUp}
               className="mt-3 text-[clamp(2.6rem,7vw,4.8rem)] font-black leading-[1.02] tracking-[-0.03em] text-fg"
             >
-              Four demos,{" "}
+              Five demos,{" "}
               <span style={{ color: "rgb(var(--accent))" }}>
-                one per domain
+                across four domains
               </span>
               .
             </motion.h1>
@@ -70,24 +87,23 @@ export function VisualizationsPage() {
               className="mt-7 flex flex-wrap gap-2.5"
               aria-label="Jump to a demo"
             >
-              {ENTRIES.map(({ group }, i) => {
+              {ENTRIES.map(({ group, id, label }, i) => {
                 const Icon = group.icon;
                 return (
-                  <li key={group.id}>
+                  <li key={id}>
                     <a
-                      href={`#viz-${group.id}`}
+                      href={`#${id}`}
                       onClick={(e) => {
                         e.preventDefault();
                         playPop(0.9 + i * 0.08);
-                        document
-                          .getElementById(`viz-${group.id}`)
-                          ?.scrollIntoView({ behavior: "smooth" });
+                        const el = document.getElementById(id);
+                        if (el) scrollToTarget(el, { reduced });
                       }}
                       className="inline-flex items-center gap-2 rounded-full bg-tile px-3.5 py-2 text-sm font-extrabold transition-transform hover:-translate-y-0.5"
                       style={{ color: `rgb(var(${group.cssVar}))` }}
                     >
                       <Icon size={16} strokeWidth={2.5} aria-hidden="true" />
-                      {shortName(group.label, group.short)}
+                      {label}
                     </a>
                   </li>
                 );
@@ -97,12 +113,8 @@ export function VisualizationsPage() {
         </PageContainer>
       </section>
 
-      {ENTRIES.map(({ group, showcase }, i) => (
-        <section
-          key={group.id}
-          id={`viz-${group.id}`}
-          className="scroll-mt-24 py-10 md:py-14"
-        >
+      {ENTRIES.map(({ group, showcase, id }, i) => (
+        <section key={id} id={id} className="scroll-mt-24 py-10 md:py-14">
           <PageContainer>
             <ShowcaseBlock
               showcase={showcase}

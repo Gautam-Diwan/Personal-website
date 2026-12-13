@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   ArrowRight,
-  ArrowUpRight,
   Briefcase,
   GraduationCap,
   Linkedin,
@@ -13,6 +12,7 @@ import {
 import { GROUP_BY_ID, type GroupId } from "../lib/groups";
 import { ease, fadeUp, stagger } from "../lib/motion";
 import { playPop } from "../lib/sound";
+import { DenoiseText } from "../components/DenoiseText";
 import { PageContainer } from "../components/ui";
 import { TechLogo } from "../components/TechLogo";
 
@@ -51,6 +51,9 @@ const CREDENTIALS = [
     short: "Open to relocate",
   },
 ];
+
+const iconLink =
+  "grid h-11 w-11 place-items-center rounded-lg bg-tile text-fg transition-transform hover:-translate-y-0.5";
 
 const textLink =
   "inline-flex items-center gap-2 text-base font-bold text-fg underline decoration-fg/30 decoration-2 underline-offset-4 hover:decoration-fg";
@@ -163,7 +166,10 @@ export function HomePage() {
             </span>
             <h1 className="text-[clamp(2.4rem,7vw,4.4rem)] font-black leading-[1.02] tracking-[-0.03em] text-fg">
               Hi, I&rsquo;m{" "}
-              <span style={{ color: "rgb(var(--accent))" }}>Gautam</span>.
+              <span style={{ color: "rgb(var(--accent))" }}>
+                <DenoiseText text="Gautam" delay={350} />
+              </span>
+              .
             </h1>
           </motion.div>
 
@@ -224,11 +230,11 @@ export function HomePage() {
             className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 sm:mt-8 sm:gap-y-4"
           >
             <a
-              href="mailto:gdiwan@cs.cmu.edu"
+              href="mailto:gautam.diwan.work@gmail.com"
               onClick={() => playPop(1.1)}
               className="btn-primary"
             >
-              <Mail size={18} /> gdiwan@cs.cmu.edu
+              <Mail size={18} /> gautam.diwan.work@gmail.com
             </a>
             <Link
               to="/about"
@@ -237,24 +243,29 @@ export function HomePage() {
             >
               More about me <ArrowRight size={16} />
             </Link>
-            <a
-              href="https://linkedin.com/in/gautamdiwan"
-              target="_blank"
-              rel="noreferrer"
-              className={textLink}
-            >
-              <Linkedin size={18} style={{ color: "#0A66C2" }} /> LinkedIn
-              <ArrowUpRight size={14} className="-ml-1 opacity-60" />
-            </a>
-            <a
-              href="https://github.com/Gautam-Diwan"
-              target="_blank"
-              rel="noreferrer"
-              className={textLink}
-            >
-              <TechLogo name="GitHub" size={18} /> GitHub
-              <ArrowUpRight size={14} className="-ml-1 opacity-60" />
-            </a>
+            {/* icon-only: the full email gets the room, and both are in the navbar too */}
+            <span className="flex items-center gap-2">
+              <a
+                href="https://linkedin.com/in/gautamdiwan"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="LinkedIn profile"
+                title="LinkedIn"
+                className={iconLink}
+              >
+                <Linkedin size={20} style={{ color: "#0A66C2" }} />
+              </a>
+              <a
+                href="https://github.com/Gautam-Diwan"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="GitHub profile"
+                title="GitHub"
+                className={iconLink}
+              >
+                <TechLogo name="GitHub" size={20} />
+              </a>
+            </span>
           </motion.div>
         </motion.div>
 

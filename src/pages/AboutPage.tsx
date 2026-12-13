@@ -13,6 +13,7 @@ import {
   motion,
   useInView,
   useMotionValue,
+  useReducedMotion,
   useTransform,
 } from "framer-motion";
 import {
@@ -38,6 +39,8 @@ import { GROUPS, GROUP_BY_ID, type GroupId } from "../lib/groups";
 import { ease, fadeUp, stagger } from "../lib/motion";
 import { HOME, milesBetween, useVisitorGeo } from "../lib/geo";
 import { playPop } from "../lib/sound";
+import { getScrollVelocity } from "../lib/scroll";
+import { DenoiseText } from "../components/DenoiseText";
 import {
   Heading,
   PageContainer,
@@ -45,7 +48,7 @@ import {
   RevealItem,
   Skeleton,
 } from "../components/ui";
-import { ExperienceTimeline } from "../components/ExperienceTimeline";
+import { CareerStrip } from "../components/CareerStrip";
 import { FeaturedGrid } from "../components/FeaturedGrid";
 import { SectionIndex, type IndexSection } from "../components/SectionIndex";
 import { TechLogo } from "../components/TechLogo";
@@ -113,7 +116,10 @@ const textLink =
 
 function Hero() {
   return (
-    <section id="intro" className="overflow-x-clip pb-16 pt-28 md:pb-24 md:pt-36">
+    <section
+      id="intro"
+      className="overflow-x-clip pb-16 pt-28 md:pb-24 md:pt-36"
+    >
       <PageContainer className="grid items-center gap-12 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
         <motion.div
           initial="hidden"
@@ -126,7 +132,10 @@ function Hero() {
             className="text-[clamp(2.8rem,7vw,5.2rem)] font-black leading-[1.02] tracking-[-0.03em] text-fg"
           >
             Hi there! I&rsquo;m{" "}
-            <span style={{ color: "rgb(var(--accent))" }}>Gautam</span>.
+            <span style={{ color: "rgb(var(--accent))" }}>
+              <DenoiseText text="Gautam" delay={300} />
+            </span>
+            .
           </motion.h1>
 
           <motion.div
@@ -142,8 +151,8 @@ function Hero() {
               (GPA 4.14 / 4.33), graduating in December 2026.
             </p>
             <p>
-              I build products end to end, and I don&rsquo;t treat the layers
-              as separate careers: full-stack products on the{" "}
+              I build products end to end, and I don&rsquo;t treat the layers as
+              separate careers: full-stack products on the{" "}
               <DomainLink id="web">Web</DomainLink>, the backends and
               infrastructure under them in{" "}
               <DomainLink id="systems">Systems</DomainLink>, LLM agents that
@@ -151,9 +160,9 @@ function Hero() {
               models made fast in <DomainLink id="ml">ML</DomainLink>.
             </p>
             <p>
-              Four startups taught me the rest: own the outcome,
-              not just the ticket; know why a feature matters to the business
-              before building it; and ship it right the first time.
+              Four startups taught me the rest: own the outcome, not just the
+              ticket; know why a feature matters to the business before building
+              it; and ship it right the first time.
             </p>
             <p className="text-muted">
               Right now I&rsquo;m a Software Developer on a Carnegie Mellon
@@ -167,7 +176,7 @@ function Hero() {
             className="mt-9 flex flex-wrap items-center gap-x-6 gap-y-4"
           >
             <a
-              href="mailto:gdiwan@cs.cmu.edu"
+              href="mailto:gautam.diwan.work@gmail.com"
               onClick={() => playPop(1.1)}
               className="inline-flex items-center gap-2 rounded-lg px-5 py-3 text-base font-extrabold transition-transform hover:-translate-y-0.5 active:translate-y-0"
               style={{
@@ -411,11 +420,67 @@ const MARQUEE = [
   "Grafana",
 ];
 
+/**
+ * Drifts slowly on its own; scrolling speeds it up, flips its direction to follow
+ * the scroll, and leans it into the motion. Reduced motion keeps the plain CSS loop.
+ */
+function useScrollMarquee(reduced: boolean) {
+  const track = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = track.current;
+    if (reduced || !el) return;
+    let raf = 0;
+    let running = false;
+    let last = 0;
+    let x = 0;
+    let boost = 0;
+    let skew = 0;
+    let dir = -1;
+    const tick = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const v = getScrollVelocity();
+      if (v !== 0) dir = v > 0 ? -1 : 1;
+      const k = (rate: number) => 1 - Math.exp(-dt * rate);
+      boost += (Math.min(Math.abs(v) * 16, 1100) - boost) * k(5);
+      skew += (Math.max(-9, Math.min(9, -v * 0.3)) - skew) * k(8);
+      x += dir * (45 + boost) * dt;
+      const half = el.scrollWidth / 2;
+      if (x <= -half) x += half;
+      if (x > 0) x -= half;
+      el.style.transform = `translate3d(${x}px,0,0) skewX(${skew}deg)`;
+      raf = requestAnimationFrame(tick);
+    };
+    // only animate while the strip is on screen
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting && !running) {
+        running = true;
+        last = performance.now();
+        raf = requestAnimationFrame(tick);
+      } else if (!e.isIntersecting && running) {
+        running = false;
+        cancelAnimationFrame(raf);
+      }
+    });
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [reduced]);
+  return track;
+}
+
 function Marquee() {
   const { isDark } = useDarkMode();
+  const reduced = !!useReducedMotion();
+  const track = useScrollMarquee(reduced);
   return (
     <div className="relative overflow-hidden border-y hairline py-6 [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]">
-      <div className="flex w-max animate-marquee items-center gap-12 pr-12">
+      <div
+        ref={track}
+        className={`flex w-max items-center gap-12 pr-12 will-change-transform ${reduced ? "animate-marquee" : ""}`}
+      >
         {[...MARQUEE, ...MARQUEE].map((t, i) => {
           const icon = iconFor(t);
           return (
@@ -688,7 +753,8 @@ function Contact() {
         <RevealItem>
           <h2 className="text-4xl font-black leading-tight tracking-tight text-fg sm:text-5xl">
             Looking for teams where engineers{" "}
-            <span style={{ color: "rgb(var(--accent))" }}>own the outcome</span>.
+            <span style={{ color: "rgb(var(--accent))" }}>own the outcome</span>
+            .
           </h2>
         </RevealItem>
         <RevealItem>
@@ -700,7 +766,7 @@ function Contact() {
         </RevealItem>
         <RevealItem className="mt-8 flex flex-wrap items-center gap-6">
           <a
-            href="mailto:gdiwan@cs.cmu.edu"
+            href="mailto:gautam.diwan.work@gmail.com"
             onClick={() => playPop(1.1)}
             className="inline-flex items-center gap-2 rounded-lg px-5 py-3 text-base font-extrabold transition-transform hover:-translate-y-0.5"
             style={{
@@ -708,7 +774,7 @@ function Contact() {
               color: "rgb(var(--bg))",
             }}
           >
-            gdiwan@cs.cmu.edu <ArrowUpRight size={17} />
+            gautam.diwan.work@gmail.com <ArrowUpRight size={17} />
           </a>
           <a
             href="https://linkedin.com/in/gautamdiwan"
@@ -732,7 +798,12 @@ const PAGE_SECTIONS: IndexSection[] = [
   { id: "work", label: "What I work on", icon: LayoutGrid, color: "--accent" },
   { id: "how-i-work", label: "How I work", icon: Compass, color: "--accent" },
   { id: "selected-work", label: "Selected work", icon: Star, color: "--ai" },
-  { id: "experience", label: "Experience", icon: Briefcase, color: "--systems" },
+  {
+    id: "experience",
+    label: "Experience",
+    icon: Briefcase,
+    color: "--systems",
+  },
   { id: "toolkit", label: "Toolkit", icon: Wrench, color: "--web" },
   { id: "education", label: "Education", icon: GraduationCap, color: "--ml" },
   { id: "contact", label: "Contact", icon: Mail, color: "--accent" },
@@ -759,12 +830,9 @@ export function AboutPage() {
           <Domains projects={projects} />
           <HowIWork />
           <Featured projects={projects} />
-          <PageContainer id="experience" className="py-14 md:py-20">
-            <Heading kicker="Experience" color="--systems">
-              Where I&rsquo;ve worked
-            </Heading>
-            <ExperienceTimeline experiences={experiences} />
-          </PageContainer>
+          <section id="experience">
+            <CareerStrip experiences={experiences} />
+          </section>
           <Toolkit skills={skills} />
           <Education />
           <Contact />

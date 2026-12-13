@@ -8,17 +8,9 @@ import {
 import { useRouterState } from "@tanstack/react-router";
 import { useDarkMode } from "../../contexts/DarkModeContext";
 import { isGroupId, type SceneShape } from "../../lib/groups";
+import { hasWebGL, useGpuClaimed } from "../../lib/webgl";
 
 const ParticleField = lazy(() => import("../three/ParticleField"));
-
-function hasWebGL() {
-  try {
-    const canvas = document.createElement("canvas");
-    return !!(canvas.getContext("webgl2") || canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
-}
 
 const BASE_OPACITY: Record<SceneShape, number> = {
   home: 0.42,
@@ -38,6 +30,8 @@ export function SceneBackground() {
   const { isDark } = useDarkMode();
   const reducedMotion = !!useReducedMotion();
   const webgl = useMemo(hasWebGL, []);
+  // a 3D demo is open: give it the GPU instead of running two WebGL contexts
+  const gpuClaimed = useGpuClaimed();
   const shape = useRouteShape();
   const { scrollY } = useScroll();
   const opacity = useTransform(scrollY, [0, 700], [1, 0.14]);
@@ -58,7 +52,7 @@ export function SceneBackground() {
           }), transparent)`,
         }}
       />
-      {webgl && (
+      {webgl && !gpuClaimed && (
         <motion.div className="absolute inset-0" style={{ opacity, scale }}>
           {/* Per-page intensity: dimmed behind the home hero, hidden on Systems (its viz is the focus) */}
           <motion.div

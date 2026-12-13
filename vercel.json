@@ -1,6 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
+    { "source": "/about", "destination": "/about.html" },
+    { "source": "/systems", "destination": "/systems.html" },
+    { "source": "/ml", "destination": "/ml.html" },
+    { "source": "/ai", "destination": "/ai.html" },
+    { "source": "/web", "destination": "/web.html" },
+    { "source": "/visualizations", "destination": "/visualizations.html" },
     { "source": "/((?!api/|assets/|.*\\..*).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(llms.txt|llms-full.txt)",
+      "headers": [{ "key": "Content-Type", "value": "text/plain; charset=utf-8" }]
+    }
   ]
 }

@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Briefcase,
   FolderGit2,
+  ListTree,
   MessageSquare,
   MousePointerClick,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import {
 } from "../lib/groups";
 import { ease, fadeUp, stagger } from "../lib/motion";
 import { playPop } from "../lib/sound";
+import { DenoiseText } from "../components/DenoiseText";
 import {
   Heading,
   PageContainer,
@@ -30,6 +32,7 @@ import { ExperienceTimeline } from "../components/ExperienceTimeline";
 import { TechLogo } from "../components/TechLogo";
 import { SHOWCASES, ShowcaseBlock } from "../components/Showcase";
 import { iconFor } from "../lib/techIcons";
+import { IndexScanStory } from "../components/viz/IndexScanStory";
 
 /** Bold colored links between the four domains, with a sliding underline on the current one. */
 function DomainSwitcher({ current }: { current: GroupId }) {
@@ -131,6 +134,9 @@ export function GroupPage({ groupId }: { groupId: GroupId }) {
           },
         ]
       : []),
+    ...(groupId === "systems"
+      ? [{ id: "index-scan", label: "Index scan", icon: ListTree, color: c }]
+      : []),
     { id: "projects", label: "Projects", icon: FolderGit2, color: c },
     ...(!loading && relatedExp.length > 0
       ? [{ id: "in-industry", label: "In industry", icon: Briefcase, color: c }]
@@ -172,7 +178,7 @@ export function GroupPage({ groupId }: { groupId: GroupId }) {
               className="mt-3 text-[clamp(2.8rem,7vw,5.2rem)] font-black leading-[1.02] tracking-[-0.03em]"
               style={{ color: color() }}
             >
-              {group.label}
+              <DenoiseText key={group.id} text={group.label} delay={300} />
             </motion.h1>
             <motion.p
               variants={fadeUp}
@@ -224,6 +230,15 @@ export function GroupPage({ groupId }: { groupId: GroupId }) {
         <section id="showcase" className="py-10 md:py-14">
           <PageContainer>
             <ShowcaseBlock showcase={showcase} color={group.cssVar} />
+          </PageContainer>
+        </section>
+      )}
+
+      {/* ---------- scroll-driven index scan (Systems only) ---------- */}
+      {groupId === "systems" && (
+        <section id="index-scan">
+          <PageContainer>
+            <IndexScanStory />
           </PageContainer>
         </section>
       )}

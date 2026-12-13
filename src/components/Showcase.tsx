@@ -2,10 +2,12 @@ import { motion } from "framer-motion";
 import { type GroupId } from "../lib/groups";
 import { ease } from "../lib/motion";
 import { Heading } from "./ui";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { DiffusionTerminal } from "./DiffusionTerminal";
 import { QueryPlanViz } from "./viz/QueryPlanViz";
 import { RecommenderGate } from "./viz/RecommenderGate";
 import { RequestFlowViz } from "./viz/RequestFlowViz";
+import { MinHashDedupViz } from "./viz/MinHashDedupViz";
 
 export type Showcase = {
   eyebrow: string;
@@ -46,6 +48,23 @@ export const SHOWCASES: Partial<Record<GroupId, Showcase>> = {
   },
 };
 
+/** Further demos shown after a domain's main one, on /visualizations only. */
+export const EXTRA_SHOWCASES: Partial<
+  Record<GroupId, (Showcase & { id: string; label: string })[]>
+> = {
+  ml: [
+    {
+      id: "dedup",
+      label: "Dedup",
+      eyebrow: "Under the hood",
+      title: "Deduplicating the web, one bucket at a time.",
+      body: "The near-duplicate filter I ran over 5 million Common Crawl documents for CMU 10-805, shrunk to eight. Each document becomes a set of character shingles, then a MinHash signature. Banded LSH buckets likely duplicates without comparing every pair, and min-label propagation over the bucket graph keeps one document per cluster. It all recomputes in your browser, so edit a document and watch it join or leave a cluster.",
+      node: <MinHashDedupViz />,
+      wide: true,
+    },
+  ],
+};
+
 /** Heading plus demo, laid out wide (stacked) or side by side. */
 export function ShowcaseBlock({
   showcase,
@@ -76,7 +95,26 @@ export function ShowcaseBlock({
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.7, ease }}
     >
-      {showcase.node}
+      <ErrorBoundary
+        fallback={(reset) => (
+          <div
+            role="alert"
+            className="card flex flex-col items-center gap-3 px-6 py-10 text-center"
+          >
+            <p className="text-lg font-bold text-fg">
+              This demo hit a problem on this device.
+            </p>
+            <p className="text-sm text-muted">
+              The rest of the page is unaffected.
+            </p>
+            <button onClick={reset} className="btn-ghost">
+              Try again
+            </button>
+          </div>
+        )}
+      >
+        {showcase.node}
+      </ErrorBoundary>
     </motion.div>
   );
   return showcase.wide ? (

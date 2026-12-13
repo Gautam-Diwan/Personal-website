@@ -78,7 +78,7 @@ export function WorkInProgress() {
             <ArrowLeft size={18} /> Back home
           </Link>
           <a
-            href="mailto:gdiwan@cs.cmu.edu?subject=Blog%20topic%20idea"
+            href="mailto:gautam.diwan.work@gmail.com?subject=Blog%20topic%20idea"
             className="btn-ghost"
           >
             <Mail size={18} /> Suggest a topic

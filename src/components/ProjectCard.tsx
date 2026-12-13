@@ -8,6 +8,7 @@ import { projectGroups, type Project } from "../lib/content";
 import { GROUP_BY_ID } from "../lib/groups";
 import { ease, fadeUp } from "../lib/motion";
 import { playPop } from "../lib/sound";
+import { lockScroll } from "../lib/scroll";
 
 const dateRange = (p: Project) =>
   p.endDate && p.endDate !== p.startDate
@@ -32,11 +33,13 @@ export function ProjectDetails({
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const unlock = lockScroll();
     closeRef.current?.focus();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
+      unlock();
       window.removeEventListener("keydown", onKey);
     };
   }, [onClose]);
@@ -61,6 +64,7 @@ export function ProjectDetails({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.98, transition: { duration: 0.2 } }}
         transition={{ duration: 0.4, ease }}
+        data-lenis-prevent
         className="relative max-h-[92svh] w-full max-w-3xl overflow-y-auto rounded-t-[20px] bg-tile p-7 shadow-2xl sm:rounded-[20px] sm:p-10"
       >
         <button
