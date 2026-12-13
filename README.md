@@ -23,6 +23,9 @@ Each domain page can show an interactive showcase (`SHOWCASES` in `src/pages/Gro
   (`src/components/viz/QueryPlanViz.tsx`, simulator in `viz/arc.ts`)
 - **ML:** Manim-style 3D walkthrough of matrix factorization trained with SGD in the browser
   (`src/components/viz/MatrixFactorizationViz.tsx`, training in `viz/mf.ts`)
+- **ML (on /visualizations only):** MinHash + banded LSH near-duplicate removal with min-label
+  propagation, computed live on editable documents (`src/components/viz/MinHashDedupViz.tsx`,
+  pipeline in `viz/minhash.ts`; extra demos live in `EXTRA_SHOWCASES` in `src/components/Showcase.tsx`)
 - **Web:** request lifecycle through a CQRS/BFF stack with a circuit breaker and latency waterfall
   (`src/components/viz/RequestFlowViz.tsx`)
 - **AI:** a chat terminal that renders its answer like a masked text diffusion model

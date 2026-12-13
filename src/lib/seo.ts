@@ -47,7 +47,7 @@ export const ROUTE_META: RouteMeta[] = [
     path: "/visualizations",
     title: "Interactive Visualizations · Gautam Diwan",
     description:
-      "Four live, in-browser demos built from Gautam Diwan's work: a database query executing through B+ tree indexes and an ARC buffer pool, matrix factorization training, a CQRS request flow with a circuit breaker, and diffusion-style text generation.",
+      "Five live, in-browser demos built from Gautam Diwan's work: a database query executing through B+ tree indexes and an ARC buffer pool, matrix factorization training, MinHash and LSH near-duplicate removal, a CQRS request flow with a circuit breaker, and diffusion-style text generation.",
   },
 ];
 

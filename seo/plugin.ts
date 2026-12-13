@@ -67,6 +67,17 @@ const DEMOS: Record<GroupId, { title: string; body: string }> = {
   },
 };
 
+/** Further demos listed on /visualizations only (EXTRA_SHOWCASES in Showcase.tsx). */
+const EXTRA_DEMOS: Partial<Record<GroupId, { title: string; body: string }[]>> =
+  {
+    ml: [
+      {
+        title: "Deduplicating the web, one bucket at a time",
+        body: "The MinHash and LSH near-duplicate filter run over 5 million Common Crawl documents for CMU 10-805, on eight editable documents: character shingles, MinHash signatures, banded LSH buckets with the candidate S-curve, and min-label propagation that keeps one document per cluster.",
+      },
+    ],
+  };
+
 const byRecency = <T extends { sortKey: number }>(a: T, b: T) =>
   b.sortKey - a.sortKey;
 
@@ -147,7 +158,7 @@ function bodyFor(route: RouteMeta) {
   } else if (p === "/visualizations") {
     main = `<h1>Interactive visualizations</h1>
 <p>${esc(route.description)}</p>
-${GROUPS.map((g) => `<section><h2>${esc(g.label)}: ${esc(DEMOS[g.id].title)}</h2><p>${esc(DEMOS[g.id].body)}</p><p><a href="${g.path}">${esc(g.label)} projects</a></p></section>`).join("")}`;
+${GROUPS.map((g) => `<section><h2>${esc(g.label)}: ${esc(DEMOS[g.id].title)}</h2><p>${esc(DEMOS[g.id].body)}</p>${(EXTRA_DEMOS[g.id] ?? []).map((x) => `<h2>${esc(g.label)}: ${esc(x.title)}</h2><p>${esc(x.body)}</p>`).join("")}<p><a href="${g.path}">${esc(g.label)} projects</a></p></section>`).join("")}`;
   } else {
     const g = GROUPS.find((x) => x.path === p)!;
     const list = projectsIn(g.id);

@@ -7,6 +7,7 @@ import { DiffusionTerminal } from "./DiffusionTerminal";
 import { QueryPlanViz } from "./viz/QueryPlanViz";
 import { RecommenderGate } from "./viz/RecommenderGate";
 import { RequestFlowViz } from "./viz/RequestFlowViz";
+import { MinHashDedupViz } from "./viz/MinHashDedupViz";
 
 export type Showcase = {
   eyebrow: string;
@@ -45,6 +46,23 @@ export const SHOWCASES: Partial<Record<GroupId, Showcase>> = {
     body: "This answer renders like a masked text diffusion model: every token starts as noise and is refined in parallel over denoising steps, instead of being written left to right one token at a time.",
     node: <DiffusionTerminal />,
   },
+};
+
+/** Further demos shown after a domain's main one, on /visualizations only. */
+export const EXTRA_SHOWCASES: Partial<
+  Record<GroupId, (Showcase & { id: string; label: string })[]>
+> = {
+  ml: [
+    {
+      id: "dedup",
+      label: "Dedup",
+      eyebrow: "Under the hood",
+      title: "Deduplicating the web, one bucket at a time.",
+      body: "The near-duplicate filter I ran over 5 million Common Crawl documents for CMU 10-805, shrunk to eight. Each document becomes a set of character shingles, then a MinHash signature. Banded LSH buckets likely duplicates without comparing every pair, and min-label propagation over the bucket graph keeps one document per cluster. It all recomputes in your browser, so edit a document and watch it join or leave a cluster.",
+      node: <MinHashDedupViz />,
+      wide: true,
+    },
+  ],
 };
 
 /** Heading plus demo, laid out wide (stacked) or side by side. */
