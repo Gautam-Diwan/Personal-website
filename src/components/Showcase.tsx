@@ -39,15 +39,15 @@ export const SHOWCASES: Partial<Record<GroupId, Showcase>> = {
   },
   web: {
     eyebrow: "Under the hood",
-    title: "Follow a request through the stack.",
-    body: "The architecture from my Cloud Bookstore CQRS platform. Reads and writes take different paths, writes emit Kafka events, a CronJob keeps the Mongo read model in sync, and recommendations are guarded by a circuit breaker. Take the recs service down and watch the breaker trip, fall back, and recover.",
+    title: "From one app to CQRS, in four moves.",
+    body: "The Cloud Bookstore I built across four assignments in CMU 17-647, replayed stage by stage: a FastAPI monolith on EC2, then services behind web and mobile BFFs, then Kubernetes with Kafka, a CRM mailer and a circuit breaker, and finally CQRS with a MongoDB read model synced from Aurora. New books get their summaries from an LLM on OpenRouter in the background. Take the recommendations service down and watch the breaker open, fail fast, and recover.",
     node: (
       <DemoGate
         color="--web"
         icon={<ShoppingCart size={28} />}
         stat="Black Friday, 9:02 a.m."
         title="The recommendations service just crashed. Does checkout crash with it?"
-        body="In a well-built system, no. Follow live requests through a CQRS bookstore: reads and writes take separate paths, every write ripples out through Kafka, and a circuit breaker trips, falls back, and heals while the rest of the store keeps selling."
+        body="In a well-built system, no. Follow live requests through a CQRS bookstore: reads and writes take separate paths, new customers ripple out through Kafka, and a circuit breaker trips, fails fast, and heals while the rest of the store keeps selling. Watch it grow there from a single app."
         cta="Pull the plug"
         meta="send requests · break things on purpose"
       >

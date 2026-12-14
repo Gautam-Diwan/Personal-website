@@ -62,8 +62,8 @@ const DEMOS: Record<GroupId, { title: string; body: string }> = {
     body: "Answers render like a masked text diffusion model: every token starts as noise and is refined in parallel over denoising steps.",
   },
   web: {
-    title: "Follow a request through the stack",
-    body: "The Cloud Bookstore CQRS architecture: reads and writes take different paths, writes emit Kafka events, a CronJob syncs the Mongo read model, and a circuit breaker guards the recommendations service.",
+    title: "From one app to CQRS, in four moves",
+    body: "The Cloud Bookstore from CMU 17-647 as it evolved: a FastAPI monolith on EC2, services behind web and mobile BFFs, Kubernetes with Kafka and a circuit breaker, then CQRS with a MongoDB read model synced from Aurora MySQL, plus LLM book summaries from OpenRouter.",
   },
 };
 

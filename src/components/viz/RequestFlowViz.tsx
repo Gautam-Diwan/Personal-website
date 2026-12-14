@@ -5,107 +5,426 @@ import {
   useInView,
   useReducedMotion,
 } from "framer-motion";
-import { Power } from "lucide-react";
+import { Pause, Play, Power, Repeat, Sparkles } from "lucide-react";
 import { useDarkMode } from "../../contexts/DarkModeContext";
 import { brandColor, iconFor } from "../../lib/techIcons";
-import { loadGsap } from "../../lib/scroll";
 
 /*
- * Request lifecycle through a CQRS microservice stack (modeled on the Cloud Bookstore
- * project): a BFF routes commands and queries to separate services, writes publish Kafka
- * events, an ETL CronJob syncs the read model, and recommendations sit behind a circuit
- * breaker (3 failures → open, cool-down → half-open trial).
+ * The Cloud Bookstore (CMU 17-647) as it grew across four assignments:
+ *   A1  one FastAPI app on two EC2 instances behind an ALB, one Aurora MySQL DB
+ *   A2  split into book and customer services behind web and mobile BFFs
+ *   A3  moved to EKS; a DB per service; customer sign-ups go through Kafka to a
+ *       CRM service that emails them; related books sit behind a circuit breaker
+ *   A4  CQRS: command service writes Aurora, query service reads a MongoDB read
+ *       model that a CronJob syncs every minute; Terraform replaces CloudFormation
+ * Adding a book always returns at once with a placeholder summary, and a
+ * background task asks an LLM on OpenRouter for the real one.
+ * The breaker matches the real code: the first 3 s timeout returns 504 and
+ * opens it, calls fail fast with 503 for 60 s, then one probe decides.
  */
 
 type NodeId =
   | "client"
-  | "bff"
-  | "cmd"
+  | "edge"
+  | "api"
+  | "book"
   | "qry"
-  | "rec"
-  | "rds"
+  | "cust"
+  | "db"
+  | "custdb"
+  | "mongo"
+  | "llm"
+  | "recs"
   | "kafka"
-  | "mongo";
-/** Brand mark shown inside each node (BFF and services ran on EKS in the original project). */
-const NODE_LOGO: Record<NodeId, string> = {
-  client: "React",
-  bff: "Kubernetes",
-  cmd: "FastAPI",
-  qry: "FastAPI",
-  rec: "FastAPI",
-  rds: "Postgres",
-  kafka: "Kafka",
-  mongo: "MongoDB",
+  | "crm";
+
+type Spec = { c: number; r: number; label: string; sub: string; logo?: string };
+type Route = "auto" | "up" | "under" | "sync";
+type ActionId =
+  | "getBook"
+  | "getBookMobile"
+  | "search"
+  | "postBook"
+  | "postCustomer"
+  | "related"
+  | "recsDown"
+  | "recsUp"
+  | "wait";
+
+type Era = {
+  tab: string;
+  title: string;
+  story: string;
+  runsOn: string;
+  iac: string;
+  nodes: Partial<Record<NodeId, Spec>>;
+  edges: [NodeId, NodeId, Route?][];
+  buttons: [string, ActionId][];
+  script: ActionId[];
 };
 
-const NODES: Record<
-  NodeId,
-  { x: number; y: number; label: string; sub: string }
-> = {
-  client: { x: 88, y: 175, label: "Client", sub: "React SPA" },
-  bff: { x: 268, y: 175, label: "BFF", sub: "path router" },
-  cmd: { x: 470, y: 60, label: "Command svc", sub: "FastAPI · writes" },
-  qry: { x: 470, y: 175, label: "Query svc", sub: "FastAPI · reads" },
-  rec: { x: 470, y: 290, label: "Recs svc", sub: "3s timeout" },
-  rds: { x: 678, y: 60, label: "RDS", sub: "Postgres · source" },
-  kafka: { x: 872, y: 60, label: "Kafka", sub: "CRM events" },
-  mongo: { x: 678, y: 175, label: "MongoDB", sub: "read model" },
-};
-/** Hops from the client, so the diagram can draw itself in request order. */
-const DEPTH: Record<NodeId, number> = {
-  client: 0,
-  bff: 1,
-  cmd: 2,
-  qry: 2,
-  rec: 2,
-  rds: 3,
-  mongo: 3,
-  kafka: 4,
-};
-const NW = 160;
-const NH = 50;
+const COL = [85, 262, 455, 655, 860];
+const ROW = [36, 110, 184, 258, 332];
+const W = 960;
+const H = 368;
+const NW = 150;
+const NH = 46;
 
-const EDGES: [NodeId, NodeId][] = [
-  ["client", "bff"],
-  ["bff", "cmd"],
-  ["bff", "qry"],
-  ["bff", "rec"],
-  ["cmd", "rds"],
-  ["rds", "kafka"],
-  ["qry", "mongo"],
+const client: Spec = {
+  c: 0,
+  r: 2,
+  label: "Clients",
+  sub: "web · mobile",
+  logo: "React",
+};
+const bff: Spec = {
+  c: 1,
+  r: 2,
+  label: "BFFs",
+  sub: "web + mobile",
+  logo: "FastAPI",
+};
+const llm: Spec = { c: 4, r: 0, label: "OpenRouter", sub: "LLM summaries" };
+const recs: Spec = {
+  c: 4,
+  r: 2,
+  label: "Recs svc",
+  sub: "external · 3 s",
+};
+const kafka: Spec = {
+  c: 3,
+  r: 3,
+  label: "Kafka",
+  sub: "customer events",
+  logo: "Kafka",
+};
+const crm: Spec = {
+  c: 4,
+  r: 3,
+  label: "CRM svc",
+  sub: "welcome email",
+  logo: "Gmail",
+};
+const custdb: Spec = {
+  c: 3,
+  r: 4,
+  label: "Aurora",
+  sub: "customers DB",
+  logo: "MySQL",
+};
+const cust4: Spec = {
+  c: 2,
+  r: 4,
+  label: "Customer svc",
+  sub: "FastAPI",
+  logo: "FastAPI",
+};
+
+const ERAS: Era[] = [
+  {
+    tab: "A1 · Monolith",
+    title: "One app, one database",
+    story:
+      "A single FastAPI app on two EC2 instances behind a load balancer, with one Aurora MySQL database for books and customers. Adding a book returns right away; a background task asks an LLM on OpenRouter to write its summary.",
+    runsOn: "2 × EC2 behind an ALB",
+    iac: "CloudFormation",
+    nodes: {
+      client: { ...client, sub: "browser" },
+      edge: {
+        c: 1,
+        r: 2,
+        label: "Load balancer",
+        sub: "ALB → 2 × EC2",
+        logo: "AWS",
+      },
+      api: {
+        c: 2,
+        r: 2,
+        label: "Bookstore API",
+        sub: "FastAPI monolith",
+        logo: "FastAPI",
+      },
+      db: {
+        c: 3,
+        r: 2,
+        label: "Aurora MySQL",
+        sub: "books, customers",
+        logo: "MySQL",
+      },
+      llm,
+    },
+    edges: [
+      ["client", "edge"],
+      ["edge", "api"],
+      ["api", "db"],
+      ["api", "llm"],
+    ],
+    buttons: [
+      ["GET /books/:isbn", "getBook"],
+      ["POST /books", "postBook"],
+      ["POST /customers", "postCustomer"],
+    ],
+    script: [
+      "getBook",
+      "postBook",
+      "wait",
+      "wait",
+      "postCustomer",
+      "getBook",
+      "wait",
+    ],
+  },
+  {
+    tab: "A2 · BFFs",
+    title: "Split by domain, fronted per client",
+    story:
+      "Books and customers become separate services. Web and mobile clients each get a backend-for-frontend that checks the JWT and X-Client-Type header; the mobile one trims responses for phones, swapping genre for an id and dropping addresses.",
+    runsOn: "EC2 per service + ALB",
+    iac: "CloudFormation",
+    nodes: {
+      client,
+      edge: { ...bff, logo: "AWS" },
+      book: { c: 2, r: 1, label: "Book svc", sub: "FastAPI", logo: "FastAPI" },
+      cust: {
+        c: 2,
+        r: 3,
+        label: "Customer svc",
+        sub: "FastAPI",
+        logo: "FastAPI",
+      },
+      db: {
+        c: 3,
+        r: 2,
+        label: "Aurora MySQL",
+        sub: "books, customers",
+        logo: "MySQL",
+      },
+      llm,
+    },
+    edges: [
+      ["client", "edge"],
+      ["edge", "book"],
+      ["edge", "cust"],
+      ["book", "db"],
+      ["cust", "db"],
+      ["book", "llm"],
+    ],
+    buttons: [
+      ["GET /books (web)", "getBook"],
+      ["GET /books (iOS)", "getBookMobile"],
+      ["POST /books", "postBook"],
+      ["POST /customers", "postCustomer"],
+    ],
+    script: [
+      "getBook",
+      "getBookMobile",
+      "postBook",
+      "wait",
+      "wait",
+      "postCustomer",
+      "wait",
+    ],
+  },
+  {
+    tab: "A3 · Events",
+    title: "Kubernetes, Kafka, and a circuit breaker",
+    story:
+      "Everything moves to EKS and each service gets its own database. A new customer publishes a Kafka event that a CRM service turns into a welcome email. Related books come from an external service behind a circuit breaker: one 3 s timeout opens it, and requests fail fast for 60 s.",
+    runsOn: "EKS (Kubernetes)",
+    iac: "CloudFormation",
+    nodes: {
+      client,
+      edge: { ...bff, logo: "Kubernetes" },
+      book: { c: 2, r: 1, label: "Book svc", sub: "FastAPI", logo: "FastAPI" },
+      cust: cust4,
+      db: { c: 3, r: 1, label: "Aurora", sub: "books DB", logo: "MySQL" },
+      custdb,
+      llm,
+      recs,
+      kafka,
+      crm,
+    },
+    edges: [
+      ["client", "edge"],
+      ["edge", "book"],
+      ["edge", "cust"],
+      ["book", "db"],
+      ["book", "llm"],
+      ["book", "recs", "under"],
+      ["cust", "custdb"],
+      ["cust", "kafka", "up"],
+      ["kafka", "crm"],
+    ],
+    buttons: [
+      ["GET /books/:isbn", "getBook"],
+      ["POST /customers", "postCustomer"],
+      ["GET related-books", "related"],
+    ],
+    script: [
+      "postCustomer",
+      "wait",
+      "related",
+      "recsDown",
+      "related",
+      "wait",
+      "related",
+      "getBook",
+      "wait",
+      "wait",
+      "recsUp",
+      "wait",
+      "related",
+      "wait",
+    ],
+  },
+  {
+    tab: "A4 · CQRS",
+    title: "Writes and reads take different roads",
+    story:
+      "The book service splits in two. The command service writes to Aurora; the query service answers reads and keyword search from a MongoDB read model, which a CronJob upserts from Aurora every minute. The cluster is now provisioned with Terraform.",
+    runsOn: "EKS + sync CronJob",
+    iac: "Terraform",
+    nodes: {
+      client,
+      edge: { ...bff, logo: "Kubernetes" },
+      book: {
+        c: 2,
+        r: 0,
+        label: "Command svc",
+        sub: "POST /cmd/books",
+        logo: "FastAPI",
+      },
+      qry: {
+        c: 2,
+        r: 2,
+        label: "Query svc",
+        sub: "reads · search",
+        logo: "FastAPI",
+      },
+      cust: cust4,
+      db: { c: 3, r: 1, label: "Aurora", sub: "books · source", logo: "MySQL" },
+      mongo: {
+        c: 3,
+        r: 2,
+        label: "MongoDB",
+        sub: "read model",
+        logo: "MongoDB",
+      },
+      custdb,
+      llm,
+      recs,
+      kafka,
+      crm,
+    },
+    edges: [
+      ["client", "edge"],
+      ["edge", "book"],
+      ["edge", "qry"],
+      ["edge", "cust"],
+      ["book", "db"],
+      ["book", "llm"],
+      ["db", "mongo", "sync"],
+      ["qry", "mongo"],
+      ["qry", "recs", "under"],
+      ["cust", "custdb"],
+      ["cust", "kafka", "up"],
+      ["kafka", "crm"],
+    ],
+    buttons: [
+      ["POST /cmd/books", "postBook"],
+      ["GET /books?keyword=", "search"],
+      ["GET related-books", "related"],
+      ["POST /customers", "postCustomer"],
+    ],
+    script: [
+      "postBook",
+      "wait",
+      "wait",
+      "search",
+      "related",
+      "postCustomer",
+      "wait",
+      "getBook",
+      "wait",
+    ],
+  },
 ];
 
-const center = (id: NodeId) => NODES[id];
-function pathThrough(ids: NodeId[]) {
-  return ids
-    .map((id, i) => `${i ? "L" : "M"}${center(id).x},${center(id).y}`)
-    .join(" ");
-}
-const ETL_PATH = `M${NODES.rds.x + 40},${NODES.rds.y + NH / 2} C${NODES.rds.x + 110},${NODES.rds.y + 70} ${NODES.mongo.x + 110},${NODES.mongo.y - 70} ${NODES.mongo.x + 40},${NODES.mongo.y - NH / 2}`;
+type Pt = [number, number];
+const pos = (s: Spec): Pt => [COL[s.c], ROW[s.r]];
 
-type Kind = "query" | "command" | "recs";
-type Breaker = "closed" | "open" | "half-open";
+/** Orthogonal route between two placed nodes, boundary to boundary. */
+function route(a: Spec, b: Spec, kind: Route = "auto"): Pt[] {
+  const [ax, ay] = pos(a);
+  const [bx, by] = pos(b);
+  if (kind === "sync")
+    return [
+      [ax, ay + NH / 2],
+      [bx, by - NH / 2],
+    ];
+  if (kind === "under") {
+    const y = ay + NH / 2 + 14 + (by - ay);
+    return [
+      [ax, ay + NH / 2],
+      [ax, y],
+      [bx, y],
+      [bx, by + NH / 2],
+    ];
+  }
+  if (kind === "up")
+    return [
+      [ax, ay - NH / 2],
+      [ax, by],
+      [bx - NW / 2, by],
+    ];
+  if (ay === by)
+    return [
+      [ax + NW / 2, ay],
+      [bx - NW / 2, by],
+    ];
+  if (b.c === a.c + 1) {
+    const mx = (ax + NW / 2 + bx - NW / 2) / 2;
+    return [
+      [ax + NW / 2, ay],
+      [mx, ay],
+      [mx, by],
+      [bx - NW / 2, by],
+    ];
+  }
+  return [
+    [ax, by < ay ? ay - NH / 2 : ay + NH / 2],
+    [ax, by],
+    [bx - NW / 2, by],
+  ];
+}
+
+const poly = (pts: Pt[]) => pts.map((p) => p.join(",")).join(" ");
+
 type Flight = {
   id: number;
-  path: NodeId[];
+  d: string;
   color: string;
   dur: number;
-  hold?: boolean;
-  outcome: "ok" | "fail" | "short";
+  outcome: "ok" | "fail" | "short" | "oneway";
 };
 type Entry = {
   id: number;
   method: string;
   url: string;
   status: number;
-  note?: string;
-  segs: { label: string; ms: number; color: string }[];
+  ms: string;
+  note: string;
 };
+type Breaker = "closed" | "open";
 
 const WEB = "rgb(var(--web))";
 const BAD = "rgb(var(--systems))";
-const FAIL_THRESHOLD = 3;
-const COOLDOWN_MS = 6000; // stands in for the 60s open window
+const AI = "rgb(var(--ai))";
+const EVT = "rgb(var(--ml))";
+/** stands in for the real 60 s open window */
+const COOLDOWN_MS = 8000;
+const STEP_MS = 1600;
+const ISBN = "0441013597";
 
 const jitter = (base: number) =>
   Math.round(base * (0.8 + Math.random() * 0.45));
@@ -115,468 +434,552 @@ export function RequestFlowViz() {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { margin: "-120px" });
   const reduced = useReducedMotion();
+  const [era, setEra] = useState(0);
+  const [auto, setAuto] = useState(!reduced);
   const [flights, setFlights] = useState<Flight[]>([]);
+  const [hot, setHot] = useState<Record<string, number>>({});
   const [log, setLog] = useState<Entry[]>([]);
   const [recsUp, setRecsUp] = useState(true);
   const [breaker, setBreaker] = useState<Breaker>("closed");
-  const [failures, setFailures] = useState(0);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
-  const [etlPulse, setEtlPulse] = useState(0);
-  const [auto, setAuto] = useState(true);
+  const [mail, setMail] = useState(0);
+  const [syncPulse, setSyncPulse] = useState(0);
   const nextId = useRef(1);
-  const stateRef = useRef({ recsUp, breaker, failures });
-  stateRef.current = { recsUp, breaker, failures };
+  const E = ERAS[era];
+  const stateRef = useRef({ era, recsUp, breaker, openedAt });
+  stateRef.current = { era, recsUp, breaker, openedAt };
+  const timers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
 
-  const launch = useCallback((f: Omit<Flight, "id">) => {
-    const id = nextId.current++;
-    setFlights((fs) => [...fs, { ...f, id }]);
-    window.setTimeout(
-      () => setFlights((fs) => fs.filter((x) => x.id !== id)),
-      f.dur * 1000 + 100,
-    );
-  }, []);
+  // a fresh era starts clean
+  useEffect(() => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
+    setFlights([]);
+    setHot({});
+    setLog([]);
+    setRecsUp(true);
+    setBreaker("closed");
+    setOpenedAt(null);
+  }, [era]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
-  const record = (e: Omit<Entry, "id">) =>
-    setLog((l) => [{ ...e, id: nextId.current++ }, ...l].slice(0, 3));
-
-  const send = useCallback(
-    (kind: Kind) => {
-      const { recsUp, breaker, failures } = stateRef.current;
-      if (kind === "query") {
-        const s = [
-          { label: "bff", ms: jitter(4), color: "rgb(var(--web) / 0.45)" },
-          { label: "query svc", ms: jitter(9), color: "rgb(var(--web) / 0.7)" },
-          { label: "mongo", ms: jitter(14), color: WEB },
-        ];
-        launch({
-          path: ["client", "bff", "qry", "mongo"],
-          color: WEB,
-          dur: 1.2,
-          outcome: "ok",
-        });
-        record({ method: "GET", url: "/books?q=dune", status: 200, segs: s });
-      } else if (kind === "command") {
-        const s = [
-          { label: "bff", ms: jitter(4), color: "rgb(var(--web) / 0.45)" },
-          {
-            label: "command svc",
-            ms: jitter(12),
-            color: "rgb(var(--web) / 0.7)",
-          },
-          { label: "rds txn", ms: jitter(22), color: WEB },
-        ];
-        launch({
-          path: ["client", "bff", "cmd", "rds"],
-          color: WEB,
-          dur: 1.3,
-          outcome: "ok",
-        });
-        window.setTimeout(
-          () =>
-            launch({
-              path: ["rds", "kafka"],
-              color: "rgb(var(--ml))",
-              dur: 0.9,
-              outcome: "ok",
-            }),
-          650,
-        );
-        record({
-          method: "POST",
-          url: "/books",
-          status: 201,
-          note: "event → Kafka",
-          segs: s,
-        });
-      } else {
-        if (breaker === "open") {
-          launch({
-            path: ["client", "bff"],
-            color: BAD,
-            dur: 0.6,
-            outcome: "short",
-          });
-          record({
-            method: "GET",
-            url: "/recs/0441013597",
-            status: 200,
-            note: "breaker open → cached fallback",
-            segs: [
-              {
-                label: "bff fallback",
-                ms: jitter(3),
-                color: "rgb(var(--systems) / 0.7)",
-              },
-            ],
-          });
-          return;
-        }
-        if (recsUp) {
-          launch({
-            path: ["client", "bff", "rec"],
-            color: WEB,
-            dur: 1.1,
-            outcome: "ok",
-          });
-          record({
-            method: "GET",
-            url: "/recs/0441013597",
-            status: 200,
-            note:
-              breaker === "half-open" ? "trial ok → breaker closed" : undefined,
-            segs: [
-              { label: "bff", ms: jitter(4), color: "rgb(var(--web) / 0.45)" },
-              { label: "recs svc", ms: jitter(38), color: WEB },
-            ],
-          });
-          setFailures(0);
-          setBreaker("closed");
-          setOpenedAt(null);
-        } else {
-          launch({
-            path: ["client", "bff", "rec"],
-            color: BAD,
-            dur: 2.1,
-            hold: true,
-            outcome: "fail",
-          });
-          const nextFailures = failures + 1;
-          const trips =
-            breaker === "half-open" || nextFailures >= FAIL_THRESHOLD;
-          record({
-            method: "GET",
-            url: "/recs/0441013597",
-            status: 504,
-            note: trips
-              ? "timeout → breaker opens"
-              : `timeout (${nextFailures}/${FAIL_THRESHOLD})`,
-            segs: [
-              { label: "bff", ms: jitter(4), color: "rgb(var(--web) / 0.45)" },
-              { label: "timeout", ms: 3000, color: BAD },
-            ],
-          });
-          window.setTimeout(() => {
-            setFailures(trips ? 0 : nextFailures);
-            if (trips) {
-              setBreaker("open");
-              setOpenedAt(Date.now());
-            }
-          }, 1100);
-        }
+  /** send a packet along a chain of nodes in the current era */
+  const fly = useCallback(
+    (
+      chain: NodeId[],
+      color: string,
+      outcome: Flight["outcome"] = "ok",
+      perHop = 0.42,
+    ) => {
+      const nodes = ERAS[stateRef.current.era].nodes;
+      const edges = ERAS[stateRef.current.era].edges;
+      const pts: Pt[] = [pos(nodes[chain[0]]!)];
+      for (let i = 1; i < chain.length; i++) {
+        const a = chain[i - 1];
+        const b = chain[i];
+        const fwd = edges.find(([x, y]) => x === a && y === b);
+        const rev = edges.find(([x, y]) => x === b && y === a);
+        const seg = fwd
+          ? route(nodes[a]!, nodes[b]!, fwd[2])
+          : rev
+            ? route(nodes[b]!, nodes[a]!, rev[2]).reverse()
+            : [];
+        pts.push(...seg, pos(nodes[b]!));
       }
+      const id = nextId.current++;
+      const hops = chain.length - 1;
+      const dur =
+        (outcome === "oneway" ? 1 : 2) * hops * perHop +
+        (outcome === "fail" ? 1.2 : 0);
+      const d = pts.map((p, i) => `${i ? "L" : "M"}${p[0]},${p[1]}`).join(" ");
+      setFlights((f) => [...f, { id, d, color, dur, outcome }]);
+      const keys = chain.slice(1).map((b, i) => [chain[i], b].sort().join("-"));
+      setHot((h) => {
+        const n = { ...h };
+        keys.forEach((k) => (n[k] = (n[k] ?? 0) + 1));
+        return n;
+      });
+      later(
+        () => {
+          setFlights((f) => f.filter((x) => x.id !== id));
+          setHot((h) => {
+            const n = { ...h };
+            keys.forEach((k) => (n[k] = Math.max(0, (n[k] ?? 1) - 1)));
+            return n;
+          });
+        },
+        dur * 1000 + 80,
+      );
     },
-    [launch],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
   );
 
-  // Breaker cool-down → half-open
-  useEffect(() => {
-    if (breaker !== "open" || openedAt === null) return;
-    const tick = window.setInterval(() => setNow(Date.now()), 100);
-    const t = window.setTimeout(
-      () => setBreaker("half-open"),
-      COOLDOWN_MS - (Date.now() - openedAt),
-    );
-    return () => {
-      clearInterval(tick);
-      clearTimeout(t);
-    };
-  }, [breaker, openedAt]);
+  const record = (e: Omit<Entry, "id">) => {
+    const id = nextId.current++;
+    setLog((l) => [{ ...e, id }, ...l].slice(0, 3));
+    return id;
+  };
 
-  // ETL CronJob pulse
+  const act = useCallback(
+    (a: ActionId) => {
+      const { era, recsUp, breaker, openedAt } = stateRef.current;
+      const svc: NodeId = era === 0 ? "api" : "book";
+      const reader: NodeId = era === 3 ? "qry" : svc;
+      const store: NodeId = era === 3 ? "mongo" : "db";
+      const custStore: NodeId = era >= 2 ? "custdb" : "db";
+      const custSvc: NodeId = era === 0 ? "api" : "cust";
+      switch (a) {
+        case "getBook":
+        case "getBookMobile": {
+          fly(["client", "edge", reader, store], WEB);
+          record({
+            method: "GET",
+            url: `/books/${ISBN}`,
+            status: 200,
+            ms: `${jitter(era === 3 ? 18 : 26)}ms`,
+            note:
+              a === "getBookMobile"
+                ? "mobile BFF: genre → 3, no address fields"
+                : era === 3
+                  ? "query svc → MongoDB read model"
+                  : `${era === 0 ? "API" : "book svc"} → Aurora`,
+          });
+          break;
+        }
+        case "search":
+          fly(["client", "edge", "qry", "mongo"], WEB);
+          record({
+            method: "GET",
+            url: "/books?keyword=dune",
+            status: 200,
+            ms: `${jitter(22)}ms`,
+            note: "keyword match across title, author, summary",
+          });
+          break;
+        case "postBook": {
+          fly(["client", "edge", svc, "db"], WEB);
+          const entry = record({
+            method: "POST",
+            url: era === 3 ? "/cmd/books" : "/books",
+            status: 201,
+            ms: `${jitter(40)}ms`,
+            note: "201 now with a placeholder; the LLM summary fills in later",
+          });
+          later(() => fly([svc, "llm"], AI, "oneway", 0.9), 1100);
+          later(() => {
+            fly(["llm", svc, "db"], AI, "oneway", 0.55);
+            setLog((l) =>
+              l.map((e) =>
+                e.id === entry
+                  ? {
+                      ...e,
+                      note:
+                        era === 3
+                          ? "OpenRouter summary saved · next sync copies it to Mongo"
+                          : "OpenRouter summary saved in the background",
+                    }
+                  : e,
+              ),
+            );
+          }, 2900);
+          if (era === 3) later(() => setSyncPulse((p) => p + 1), 4300);
+          break;
+        }
+        case "postCustomer": {
+          fly(["client", "edge", custSvc, custStore], WEB);
+          record({
+            method: "POST",
+            url: "/customers",
+            status: 201,
+            ms: `${jitter(34)}ms`,
+            note:
+              era >= 2
+                ? "customer saved · event → Kafka → CRM"
+                : "customer saved",
+          });
+          if (era >= 2) {
+            later(
+              () => fly(["cust", "kafka", "crm"], EVT, "oneway", 0.5),
+              1300,
+            );
+            later(() => setMail((m) => m + 1), 2400);
+          }
+          break;
+        }
+        case "related": {
+          const path: NodeId[] = ["client", "edge", reader, "recs"];
+          const url = `/books/${ISBN}/related-books`;
+          const t = Date.now();
+          const open = breaker === "open" && openedAt !== null;
+          if (open && t - openedAt! < COOLDOWN_MS) {
+            fly(["client", "edge", reader], BAD, "short");
+            record({
+              method: "GET",
+              url,
+              status: 503,
+              ms: `${jitter(5)}ms`,
+              note: "breaker open: fail fast, recs not called",
+            });
+            return;
+          }
+          if (recsUp) {
+            fly(path, WEB);
+            record({
+              method: "GET",
+              url,
+              status: 200,
+              ms: `${jitter(60)}ms`,
+              note: open
+                ? "probe succeeded → breaker closed"
+                : "3 related titles",
+            });
+            setBreaker("closed");
+            setOpenedAt(null);
+          } else {
+            fly(path, BAD, "fail");
+            record({
+              method: "GET",
+              url,
+              status: open ? 503 : 504,
+              ms: "3.0s",
+              note: open
+                ? "probe timed out → open for another 60 s"
+                : "timed out after 3 s → breaker opens",
+            });
+            later(() => {
+              setBreaker("open");
+              setOpenedAt(Date.now());
+            }, 1400);
+          }
+          break;
+        }
+        case "recsDown":
+          setRecsUp(false);
+          break;
+        case "recsUp":
+          setRecsUp(true);
+          break;
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fly],
+  );
+
+  // breaker countdown
   useEffect(() => {
-    if (!inView || reduced) return;
-    const t = window.setInterval(() => setEtlPulse((p) => p + 1), 5200);
+    if (breaker !== "open") return;
+    const t = window.setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(t);
-  }, [inView, reduced]);
+  }, [breaker]);
 
-  // Scripted demo until the visitor takes over
+  // A4's CronJob: Aurora → Mongo every "minute"
   useEffect(() => {
-    if (!inView || !auto || reduced) return;
-    const script: (() => void)[] = [
-      () => send("query"),
-      () => send("command"),
-      () => send("recs"),
-      () => send("query"),
-      () => setRecsUp(false),
-      () => send("recs"),
-      () => send("recs"),
-      () => send("recs"),
-      () => send("recs"),
-      () => send("query"),
-      () => {}, // let the breaker cool down
-      () => {},
-      () => send("recs"), // half-open trial fails again
-      () => {},
-      () => {},
-      () => setRecsUp(true),
-      () => {},
-      () => send("recs"), // trial succeeds → closed
-      () => send("command"),
-    ];
+    if (era !== 3 || !inView || reduced) return;
+    const t = window.setInterval(() => setSyncPulse((p) => p + 1), 6000);
+    return () => clearInterval(t);
+  }, [era, inView, reduced]);
+
+  // auto-tour: play each era's script, then move to the next era
+  useEffect(() => {
+    if (!auto || !inView || reduced) return;
+    const script = ERAS[era].script;
     let i = 0;
     const t = window.setInterval(() => {
-      script[i % script.length]();
-      i++;
-    }, 1500);
+      if (i < script.length) {
+        const a = script[i++];
+        if (a !== "wait") act(a);
+      } else {
+        clearInterval(t);
+        setEra((e) => (e + 1) % ERAS.length);
+      }
+    }, STEP_MS);
     return () => clearInterval(t);
-  }, [inView, auto, reduced, send]);
-
-  // First time the diagram scrolls into view, draw it in hop by hop, the way a
-  // request travels: client, BFF, services, then the data stores behind them.
-  const svgRef = useRef<SVGSVGElement>(null);
-  const drawIn = useRef<{ play: () => void } | null>(null);
-  const inViewNow = useRef(inView);
-  inViewNow.current = inView;
-  useEffect(() => {
-    if (reduced) return;
-    let cancelled = false;
-    let revert: (() => void) | undefined;
-    loadGsap().then(({ gsap }) => {
-      const svg = svgRef.current;
-      if (cancelled || !svg) return;
-      const ctx = gsap.context(() => {
-        const hop = 0.26;
-        const tl = gsap.timeline({ paused: true });
-        svg.querySelectorAll<SVGGElement>("[data-node]").forEach((el) => {
-          const d = Number(el.dataset.depth);
-          tl.from(
-            el,
-            {
-              opacity: 0,
-              scale: 0.86,
-              transformOrigin: "50% 50%",
-              duration: 0.35,
-              ease: "back.out(2)",
-            },
-            d * hop,
-          );
-        });
-        svg.querySelectorAll<SVGLineElement>("[data-edge]").forEach((el) => {
-          const d = Number(el.dataset.depth);
-          tl.from(
-            el,
-            { drawSVG: "0%", duration: hop, ease: "none" },
-            d * hop + 0.12,
-          );
-        });
-        tl.from(
-          svg.querySelectorAll("[data-late]"),
-          { opacity: 0, duration: 0.4 },
-          4 * hop,
-        );
-        tl.eventCallback("onComplete", () => {
-          tl.revert(); // hand every attribute back to React
-        });
-        drawIn.current = tl;
-        // GSAP may arrive after the diagram is already on screen
-        if (inViewNow.current) tl.play();
-      }, svg);
-      revert = () => ctx.revert();
-    });
-    return () => {
-      cancelled = true;
-      drawIn.current = null;
-      revert?.();
-    };
-  }, [reduced]);
-  useEffect(() => {
-    if (!inView || !drawIn.current) return;
-    drawIn.current.play();
-  }, [inView]);
+  }, [auto, inView, reduced, era, act]);
 
   const manual = (fn: () => void) => () => {
     setAuto(false);
     fn();
   };
 
-  const activeNodes = new Set(flights.flatMap((f) => f.path));
-  const logos = Object.fromEntries(
-    (Object.keys(NODE_LOGO) as NodeId[]).map((id) => {
-      const icon = iconFor(NODE_LOGO[id]);
-      return [
-        id,
-        icon ? { path: icon.path, color: brandColor(icon, isDark) } : null,
-      ];
-    }),
-  ) as Record<NodeId, { path: string; color: string } | null>;
-  const breakerColor =
-    breaker === "closed"
-      ? WEB
-      : breaker === "open"
-        ? "rgb(var(--systems))"
-        : "rgb(var(--ml))";
+  const logo = (name?: string) => {
+    const icon = name ? iconFor(name) : undefined;
+    return icon ? { path: icon.path, color: brandColor(icon, isDark) } : null;
+  };
+  const breakerOn = era >= 2;
   const cooldown =
     breaker === "open" && openedAt
       ? Math.min(1, (now - openedAt) / COOLDOWN_MS)
       : 0;
-  const maxMs = 60;
+  const breakerColor = breaker === "closed" ? WEB : BAD;
+  const recsSpec = E.nodes.recs;
+  const breakerAt: Pt | null = recsSpec
+    ? [(COL[2] + COL[4]) / 2 + 40, ROW[2] + NH / 2 + 14]
+    : null;
 
   return (
     <div ref={ref} className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b hairline px-5 py-3.5">
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["GET /books?q=", "query"],
-              ["POST /books", "command"],
-              ["GET /recs/:isbn", "recs"],
-            ] as const
-          ).map(([label, kind]) => (
+      {/* ---------- eras + controls ---------- */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b hairline px-4 py-3 sm:px-6">
+        <div
+          className="flex flex-wrap items-center gap-1"
+          role="tablist"
+          aria-label="Architecture stage"
+        >
+          {ERAS.map((e, i) => {
+            const on = era === i;
+            return (
+              <button
+                key={e.tab}
+                role="tab"
+                aria-selected={on}
+                onClick={manual(() => setEra(i))}
+                className="rounded-lg border px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors"
+                style={{
+                  color: on ? "rgb(var(--bg))" : WEB,
+                  background: on ? WEB : "transparent",
+                  borderColor: on ? WEB : "rgb(var(--web) / 0.4)",
+                }}
+              >
+                {e.tab}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+          <button
+            onClick={() => setAuto((a) => !a)}
+            aria-pressed={auto}
+            className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-semibold"
+            style={{
+              color: auto ? "rgb(var(--bg))" : WEB,
+              background: auto ? WEB : "transparent",
+              borderColor: "rgb(var(--web) / 0.5)",
+            }}
+            title="Replay each stage's requests, then move to the next stage"
+          >
+            {auto ? <Pause size={12} /> : <Repeat size={12} />}
+            Auto-tour
+          </button>
+          {breakerOn && (
             <button
-              key={kind}
-              onClick={manual(() => send(kind))}
-              className="rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition-colors hover:bg-web/10"
-              style={{ color: WEB, borderColor: "rgb(var(--web) / 0.5)" }}
+              onClick={manual(() => setRecsUp((u) => !u))}
+              className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-semibold"
+              style={{
+                color: recsUp ? "rgb(var(--fg))" : BAD,
+                borderColor: recsUp
+                  ? "rgb(var(--line) / 0.3)"
+                  : "rgb(var(--systems) / 0.6)",
+                background: recsUp
+                  ? "transparent"
+                  : "rgb(var(--systems) / 0.12)",
+              }}
+              aria-pressed={!recsUp}
             >
+              <Power size={12} /> Recs svc: {recsUp ? "up" : "down"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ---------- what this stage changed ---------- */}
+      <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3 px-4 pt-4 sm:px-6">
+        <div
+          className="min-w-0 max-w-[48rem] flex-1 basis-[24rem]"
+          aria-live="polite"
+        >
+          <p
+            className="font-mono text-[11px] font-semibold uppercase tracking-wider"
+            style={{ color: WEB }}
+          >
+            {E.title}
+          </p>
+          <p className="mt-1.5 text-[15px] leading-relaxed text-fg/90">
+            {E.story}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {E.buttons.map(([label, a]) => (
+            <button
+              key={label}
+              onClick={manual(() => act(a))}
+              className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors hover:bg-web/10"
+              style={{ color: WEB, borderColor: "rgb(var(--web) / 0.45)" }}
+            >
+              <Play size={10} />
               {label}
             </button>
           ))}
         </div>
-        <button
-          onClick={manual(() => setRecsUp((u) => !u))}
-          className="flex items-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition-colors"
-          style={{
-            color: recsUp ? "rgb(var(--fg))" : "rgb(var(--systems))",
-            borderColor: recsUp
-              ? "rgb(var(--line) / 0.3)"
-              : "rgb(var(--systems) / 0.6)",
-            background: recsUp ? "transparent" : "rgb(var(--systems) / 0.12)",
-          }}
-          aria-pressed={!recsUp}
-        >
-          <Power size={13} /> Recs svc: {recsUp ? "up" : "down"}
-        </button>
       </div>
 
-      {/* Diagram spans the full width; waterfall and breaker sit side by side
-          beneath it, so the whole card fits one desktop screen */}
-      <div>
-        <div className="overflow-x-auto border-b hairline px-4 py-3">
-          <svg
-            ref={svgRef}
-            viewBox="0 22 960 304"
-            className="mx-auto w-full min-w-[620px]"
-            style={{
-              maxWidth:
-                "max(620px, min(1040px, calc((100svh - 455px) * 3.16)))",
-            }}
-            role="img"
-            aria-label="Request flow through BFF, CQRS services, databases, and a circuit breaker"
-          >
-            {EDGES.map(([a, b]) => (
-              <line
-                key={a + b}
-                data-edge
-                data-depth={DEPTH[a]}
-                x1={center(a).x}
-                y1={center(a).y}
-                x2={center(b).x}
-                y2={center(b).y}
-                stroke={
-                  activeNodes.has(a) && activeNodes.has(b)
-                    ? "rgb(var(--web) / 0.7)"
-                    : "rgb(var(--line) / 0.3)"
-                }
-                strokeWidth={1.6}
-                style={{ transition: "stroke 0.3s" }}
-              />
-            ))}
-            {/* ETL CronJob: RDS → Mongo */}
-            <path
-              data-late
-              d={ETL_PATH}
-              fill="none"
-              stroke="rgb(var(--line) / 0.35)"
-              strokeWidth={1.4}
-              strokeDasharray="5 5"
-            />
-            <text
-              data-late
-              x={NODES.rds.x + 118}
-              y={(NODES.rds.y + NODES.mongo.y) / 2 + 4}
-              className="font-mono"
-              fontSize={11}
-              fill="rgb(var(--muted))"
-            >
-              ETL CronJob · 60s
-            </text>
-            {etlPulse > 0 &&
-              [0, 0.25, 0.5].map((d) => (
-                <motion.circle
-                  key={`${etlPulse}-${d}`}
-                  r={3.5}
-                  fill="rgb(var(--ml))"
-                  style={
-                    { offsetPath: `path('${ETL_PATH}')` } as React.CSSProperties
+      {/* ---------- the system ---------- */}
+      <div className="overflow-x-auto px-3 pt-3 sm:px-6">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="mx-auto block w-full min-w-[640px]"
+          style={{ maxWidth: `max(640px, calc((100svh - 470px) * ${W / H}))` }}
+          role="img"
+          aria-label={`${E.tab}: ${E.title}`}
+        >
+          {/* edges */}
+          <AnimatePresence>
+            {E.edges.map(([a, b, kind]) => {
+              const key = [a, b].sort().join("-");
+              const on = (hot[key] ?? 0) > 0;
+              const sync = kind === "sync";
+              return (
+                <motion.polyline
+                  // keyed by stage: old wiring fades out, new wiring fades in
+                  // once the nodes have moved into place
+                  key={`${era}-${a}-${b}`}
+                  points={poly(route(E.nodes[a]!, E.nodes[b]!, kind))}
+                  initial={{ opacity: 0 }}
+                  animate={{
+                    opacity: 1,
+                    transition: { duration: 0.4, delay: 0.45 },
+                  }}
+                  exit={{ opacity: 0, transition: { duration: 0.2 } }}
+                  fill="none"
+                  stroke={
+                    on
+                      ? "rgb(var(--web) / 0.75)"
+                      : sync
+                        ? "rgb(var(--ml) / 0.55)"
+                        : "rgb(var(--line) / 0.3)"
                   }
-                  initial={{ offsetDistance: "0%", opacity: 1 }}
-                  animate={{ offsetDistance: "100%", opacity: 0.2 }}
-                  transition={{ duration: 1.4, delay: d, ease: "easeInOut" }}
+                  strokeWidth={on ? 2 : 1.5}
+                  strokeDasharray={sync ? "5 5" : undefined}
+                  style={{ transition: "stroke .25s" }}
                 />
-              ))}
+              );
+            })}
+          </AnimatePresence>
 
-            {/* Circuit breaker on the BFF → recs edge */}
-            <g
-              data-late
-              transform={`translate(${(NODES.bff.x + NODES.rec.x) / 2 + 10} ${(NODES.bff.y + NODES.rec.y) / 2 + 6})`}
-            >
-              <rect
-                x={-44}
-                y={-14}
-                width={88}
-                height={28}
-                rx={14}
-                fill="rgb(var(--bg))"
-                stroke={breakerColor}
-                strokeWidth={1.8}
-              />
-              <text
-                textAnchor="middle"
-                y={4.5}
+          {/* sync CronJob label + pulse (A4) */}
+          <AnimatePresence>
+            {E.nodes.mongo && (
+              <motion.text
+                key="synclabel"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                x={COL[3] + 12}
+                y={(ROW[1] + ROW[2]) / 2 + 4}
                 className="font-mono"
                 fontSize={11}
-                fontWeight={700}
-                fill={breakerColor}
+                fill="rgb(var(--ml))"
               >
-                {breaker.toUpperCase()}
-              </text>
-            </g>
+                sync CronJob · every 60 s
+              </motion.text>
+            )}
+          </AnimatePresence>
+          {E.nodes.mongo &&
+            syncPulse > 0 &&
+            [0, 0.2, 0.4].map((d) => (
+              <motion.circle
+                key={`${syncPulse}-${d}`}
+                cx={COL[3]}
+                r={3.5}
+                fill="rgb(var(--ml))"
+                initial={{ cy: ROW[1] + NH / 2, opacity: 1 }}
+                animate={{ cy: ROW[2] - NH / 2, opacity: 0.2 }}
+                transition={{ duration: 0.9, delay: d, ease: "easeInOut" }}
+              />
+            ))}
 
-            {(Object.keys(NODES) as NodeId[]).map((id) => {
-              const n = NODES[id];
-              const active = activeNodes.has(id);
-              const down = id === "rec" && !recsUp;
+          {/* circuit breaker on the related-books route */}
+          <AnimatePresence>
+            {breakerAt && (
+              <motion.g
+                key="breaker"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transform={`translate(${breakerAt[0]} ${breakerAt[1]})`}
+              >
+                <rect
+                  x={-58}
+                  y={-12}
+                  width={116}
+                  height={24}
+                  rx={12}
+                  fill="rgb(var(--bg))"
+                  stroke={breakerColor}
+                  strokeWidth={1.8}
+                />
+                <text
+                  textAnchor="middle"
+                  y={4}
+                  className="font-mono"
+                  fontSize={10.5}
+                  fontWeight={700}
+                  fill={breakerColor}
+                >
+                  breaker: {breaker}
+                </text>
+              </motion.g>
+            )}
+          </AnimatePresence>
+
+          {/* nodes */}
+          <AnimatePresence>
+            {(Object.keys(E.nodes) as NodeId[]).map((id) => {
+              const n = E.nodes[id]!;
+              const [x, y] = pos(n);
+              const active =
+                flights.length > 0 &&
+                Object.entries(hot).some(
+                  ([k, v]) => v > 0 && k.split("-").includes(id),
+                );
+              const down = id === "recs" && !recsUp;
+              const lg = logo(n.logo);
               return (
-                <g key={id} data-node data-depth={DEPTH[id]}>
+                <motion.g
+                  key={id}
+                  initial={{ opacity: 0, x, y, scale: 0.85 }}
+                  animate={{ opacity: 1, x, y, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.85 }}
+                  transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                >
                   <rect
-                    x={n.x - NW / 2}
-                    y={n.y - NH / 2}
+                    x={-NW / 2}
+                    y={-NH / 2}
                     width={NW}
                     height={NH}
                     rx={11}
                     fill="rgb(var(--surface))"
                     stroke={
-                      down
-                        ? "rgb(var(--systems))"
-                        : active
-                          ? WEB
-                          : "rgb(var(--line) / 0.35)"
+                      down ? BAD : active ? WEB : "rgb(var(--line) / 0.35)"
                     }
                     strokeWidth={active || down ? 2 : 1.2}
                     strokeDasharray={down ? "5 4" : undefined}
-                    style={{ transition: "stroke 0.25s" }}
+                    style={{ transition: "stroke .25s" }}
                   />
-                  {logos[id] && (
-                    <g
-                      transform={`translate(${n.x - NW / 2 + 11} ${n.y - 10}) scale(0.83)`}
-                    >
-                      <path d={logos[id]!.path} fill={logos[id]!.color} />
-                    </g>
+                  {id === "llm" ? (
+                    <Sparkles
+                      x={-NW / 2 + 11}
+                      y={-9}
+                      width={18}
+                      height={18}
+                      color={AI}
+                    />
+                  ) : (
+                    lg && (
+                      <g
+                        transform={`translate(${-NW / 2 + 11} -9) scale(0.75)`}
+                      >
+                        <path d={lg.path} fill={lg.color} />
+                      </g>
+                    )
                   )}
                   <text
-                    x={n.x + 13}
-                    y={n.y - 3}
+                    x={12}
+                    y={-3}
                     textAnchor="middle"
                     fontSize={13.5}
                     fontWeight={600}
@@ -585,166 +988,157 @@ export function RequestFlowViz() {
                     {n.label}
                   </text>
                   <text
-                    x={n.x + 13}
-                    y={n.y + 14}
+                    x={12}
+                    y={13}
                     textAnchor="middle"
                     className="font-mono"
                     fontSize={10.5}
-                    fill={down ? "rgb(var(--systems))" : "rgb(var(--muted))"}
+                    fill={down ? BAD : "rgb(var(--muted))"}
                   >
-                    {down ? "unavailable" : n.sub}
+                    {down ? "not responding" : n.sub}
                   </text>
-                </g>
+                </motion.g>
               );
             })}
+          </AnimatePresence>
 
-            {flights.map((f) => {
-              const d = pathThrough(f.path);
-              const back =
-                f.outcome !== "fail"
-                  ? ["0%", "100%", "0%"]
-                  : ["0%", "100%", "100%", "0%"];
-              return (
-                <motion.circle
-                  key={f.id}
-                  r={6}
-                  fill={f.color}
-                  stroke="rgb(var(--bg))"
-                  strokeWidth={2}
-                  style={{ offsetPath: `path('${d}')` } as React.CSSProperties}
-                  initial={{ offsetDistance: "0%" }}
-                  animate={{ offsetDistance: back }}
-                  transition={{
-                    duration: f.dur,
-                    ease: "easeInOut",
-                    times: back.length === 4 ? [0, 0.35, 0.75, 1] : [0, 0.5, 1],
+          {/* welcome email */}
+          <AnimatePresence>
+            {mail > 0 && E.nodes.crm && (
+              <motion.text
+                key={mail}
+                x={COL[4]}
+                textAnchor="middle"
+                className="font-mono"
+                fontSize={11}
+                fontWeight={700}
+                fill="rgb(var(--ml))"
+                initial={{ y: ROW[3] + 36, opacity: 0 }}
+                animate={{ y: ROW[3] + 50, opacity: [0, 1, 1, 0] }}
+                transition={{ duration: 2.2, times: [0, 0.15, 0.75, 1] }}
+              >
+                ✉ welcome email sent
+              </motion.text>
+            )}
+          </AnimatePresence>
+
+          {/* request packets */}
+          {flights.map((f) => {
+            const keys =
+              f.outcome === "oneway"
+                ? ["0%", "100%"]
+                : f.outcome === "fail"
+                  ? ["0%", "100%", "100%", "0%"]
+                  : ["0%", "100%", "0%"];
+            return (
+              <motion.circle
+                key={f.id}
+                r={6}
+                fill={f.color}
+                stroke="rgb(var(--bg))"
+                strokeWidth={2}
+                style={{ offsetPath: `path('${f.d}')` } as React.CSSProperties}
+                initial={{ offsetDistance: "0%" }}
+                animate={{ offsetDistance: keys }}
+                transition={{
+                  duration: f.dur,
+                  ease: "easeInOut",
+                  times:
+                    keys.length === 4
+                      ? [0, 0.35, 0.75, 1]
+                      : keys.length === 3
+                        ? [0, 0.5, 1]
+                        : [0, 1],
+                }}
+              />
+            );
+          })}
+        </svg>
+      </div>
+
+      {/* ---------- waterfall + platform ---------- */}
+      <div className="grid gap-x-6 gap-y-4 px-4 pb-4 pt-2 sm:px-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="min-w-0">
+          <div className="flex items-center justify-between">
+            <p className="eyebrow">Requests</p>
+            <span className="font-mono text-[11px] text-muted">
+              {auto ? "auto-tour · click anything to take over" : "manual"}
+            </span>
+          </div>
+          <ul className="mt-2 grid h-[118px] grid-cols-[minmax(0,1fr)] grid-rows-3 gap-1.5 overflow-hidden">
+            {log.map((e) => (
+              <motion.li
+                key={e.id}
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.25 }}
+                className="flex h-[36px] items-center gap-3 rounded-lg border hairline bg-bg/70 px-3 font-mono text-xs"
+              >
+                <span className="w-9 shrink-0 font-semibold text-fg">
+                  {e.method}
+                </span>
+                <span className="w-[13.5rem] shrink-0 truncate text-fg">
+                  {e.url}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-muted">
+                  {e.note}
+                </span>
+                <span
+                  className="shrink-0 rounded px-1.5 py-0.5 font-semibold"
+                  style={{
+                    color: e.status < 400 ? WEB : BAD,
+                    background:
+                      e.status < 400
+                        ? "rgb(var(--web) / 0.12)"
+                        : "rgb(var(--systems) / 0.14)",
                   }}
-                />
-              );
-            })}
-          </svg>
+                >
+                  {e.status}
+                </span>
+                <span className="w-11 shrink-0 text-right text-fg">{e.ms}</span>
+              </motion.li>
+            ))}
+            {log.length === 0 && (
+              <li className="self-center font-mono text-xs text-muted">
+                Send a request to trace it…
+              </li>
+            )}
+          </ul>
         </div>
-
-        <div className="grid gap-x-5 gap-y-4 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-          <div className="min-w-0">
-            <div className="flex items-center justify-between">
-              <p className="eyebrow">Network · waterfall</p>
-              <span className="font-mono text-xs text-muted">
-                {auto ? "auto demo · click to take over" : "manual"}
-              </span>
+        <div className="min-w-0">
+          <p className="eyebrow">Platform</p>
+          <dl className="mt-2 grid gap-1.5 rounded-lg border hairline p-3 font-mono text-xs">
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted">runs on</dt>
+              <dd className="text-right text-fg">{E.runsOn}</dd>
             </div>
-            {/* Fixed-height slots: new rows fade in without changing the panel's height */}
-            <ul className="mt-2.5 grid h-[226px] grid-cols-[minmax(0,1fr)] grid-rows-3 gap-2 overflow-hidden">
-              {log.map((e) => {
-                const total = e.segs.reduce((s, x) => s + x.ms, 0);
-                const ok = e.status < 400;
-                return (
-                  <motion.li
-                    key={e.id}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.3 }}
-                    className="h-[70px] rounded-lg border hairline bg-bg/70 px-3 py-2 font-mono text-xs"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="w-10 shrink-0 font-semibold text-fg">
-                        {e.method}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-fg">
-                        {e.url}
-                      </span>
-                      <span
-                        className="shrink-0 rounded px-1.5 py-0.5 font-semibold"
-                        style={{
-                          color: ok ? WEB : "rgb(var(--systems))",
-                          background: ok
-                            ? "rgb(var(--web) / 0.12)"
-                            : "rgb(var(--systems) / 0.14)",
-                        }}
-                      >
-                        {e.status}
-                      </span>
-                      <span className="w-14 shrink-0 text-right text-fg">
-                        {total >= 1000
-                          ? `${(total / 1000).toFixed(1)}s`
-                          : `${total}ms`}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-fg/10">
-                      {e.segs.map((s, i) => (
-                        <motion.span
-                          key={i}
-                          initial={{ width: 0 }}
-                          animate={{
-                            width: `${(s.ms / Math.max(total, maxMs)) * 100}%`,
-                          }}
-                          transition={{ duration: 0.5, delay: i * 0.12 }}
-                          style={{ background: s.color }}
-                          title={`${s.label}: ${s.ms}ms`}
-                        />
-                      ))}
-                    </div>
-                    <div className="mt-1 truncate text-[11px] text-muted">
-                      {e.note ?? `${e.segs.map((s) => s.label).join(" → ")}`}
-                    </div>
-                  </motion.li>
-                );
-              })}
-              {log.length === 0 && (
-                <li className="font-mono text-xs text-muted">
-                  Send a request to see it traced…
-                </li>
-              )}
-            </ul>
-          </div>
-
-          <div className="min-w-0">
-            <p className="eyebrow">Circuit breaker</p>
-            <div className="mt-2.5 rounded-lg border hairline p-3 font-mono text-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-muted">state</span>
-                <span className="font-semibold" style={{ color: breakerColor }}>
-                  {breaker}
-                </span>
-              </div>
-              <div className="mt-2 flex items-center gap-2">
-                <span className="text-muted">failures</span>
-                {Array.from({ length: FAIL_THRESHOLD }, (_, i) => (
-                  <span
-                    key={i}
-                    className="h-2.5 w-2.5 rounded-full border"
-                    style={{
-                      borderColor: "rgb(var(--systems))",
-                      background:
-                        i < failures ? "rgb(var(--systems))" : "transparent",
-                    }}
-                  />
-                ))}
-                <span className="ml-auto text-muted">
-                  trips at {FAIL_THRESHOLD}
-                </span>
-              </div>
-              {/* Always rendered so the panel keeps a constant height across breaker states */}
-              <div className="mt-2">
-                <div className="h-1.5 overflow-hidden rounded-full bg-fg/10">
-                  <div
-                    className="h-full rounded-full transition-[width] duration-100"
-                    style={{
-                      width: `${breaker === "open" ? cooldown * 100 : breaker === "half-open" ? 100 : 0}%`,
-                      background: breakerColor,
-                    }}
-                  />
-                </div>
-                <div className="mt-1 text-[11px] text-muted">
-                  {breaker === "open"
-                    ? "cooling down, then one half-open trial request"
-                    : breaker === "half-open"
-                      ? "half-open: the next request is a trial"
-                      : "closed: requests flow to the recs service"}
-                </div>
-              </div>
+            <div className="flex justify-between gap-2">
+              <dt className="text-muted">provisioned by</dt>
+              <dd className="text-fg">{E.iac}</dd>
             </div>
-          </div>
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-muted">circuit breaker</dt>
+              <dd
+                className="font-semibold"
+                style={{ color: breakerOn ? breakerColor : undefined }}
+              >
+                {breakerOn ? (
+                  breaker
+                ) : (
+                  <span className="font-normal text-muted">from A3</span>
+                )}
+              </dd>
+            </div>
+            <div className="h-1 overflow-hidden rounded-full bg-fg/10">
+              <div
+                className="h-full rounded-full"
+                style={{
+                  width: `${breaker === "open" ? (1 - cooldown) * 100 : 0}%`,
+                  background: BAD,
+                }}
+              />
+            </div>
+          </dl>
         </div>
       </div>
     </div>
