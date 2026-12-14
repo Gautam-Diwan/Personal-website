@@ -21,6 +21,8 @@ Each domain page can show an interactive showcase (`SHOWCASES` in `src/pages/Gro
 
 - **Systems:** optimizer plan selection, then execution through an ARC buffer pool
   (`src/components/viz/QueryPlanViz.tsx`, simulator in `viz/arc.ts`)
+- **Systems (on /visualizations only):** the ten-step Blackwell GEMM as a modeled timeline of one SM
+  (`src/components/viz/GemmPipelineViz.tsx`, model in `viz/gemmPipeline.ts`)
 - **ML:** Manim-style 3D walkthrough of matrix factorization trained with SGD in the browser
   (`src/components/viz/MatrixFactorizationViz.tsx`, training in `viz/mf.ts`)
 - **ML (on /visualizations only):** MinHash + banded LSH near-duplicate removal with min-label

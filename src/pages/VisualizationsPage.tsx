@@ -69,7 +69,7 @@ export function VisualizationsPage() {
               variants={fadeUp}
               className="mt-3 text-[clamp(2.6rem,7vw,4.8rem)] font-black leading-[1.02] tracking-[-0.03em] text-fg"
             >
-              Five demos,{" "}
+              Six demos,{" "}
               <span style={{ color: "rgb(var(--accent))" }}>
                 across four domains
               </span>

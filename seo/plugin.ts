@@ -70,6 +70,12 @@ const DEMOS: Record<GroupId, { title: string; body: string }> = {
 /** Further demos listed on /visualizations only (EXTRA_SHOWCASES in Showcase.tsx). */
 const EXTRA_DEMOS: Partial<Record<GroupId, { title: string; body: string }[]>> =
   {
+    systems: [
+      {
+        title: "Ten steps to a busy tensor core",
+        body: "The Blackwell FP16 GEMM from CMU 15-642 as a modeled timeline of one SM: synchronous copies, TMA async loads, double buffering, warp specialization, a 4-stage pipeline, 2-CTA clusters and two MMA consumers, showing tensor-core utilization and what it waits on at each step.",
+      },
+    ],
     ml: [
       {
         title: "Deduplicating the web, one bucket at a time",

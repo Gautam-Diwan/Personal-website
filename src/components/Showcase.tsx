@@ -8,6 +8,7 @@ import { QueryPlanViz } from "./viz/QueryPlanViz";
 import { RecommenderGate } from "./viz/RecommenderGate";
 import { RequestFlowViz } from "./viz/RequestFlowViz";
 import { MinHashDedupViz } from "./viz/MinHashDedupViz";
+import { GemmPipelineViz } from "./viz/GemmPipelineViz";
 
 export type Showcase = {
   eyebrow: string;
@@ -52,6 +53,17 @@ export const SHOWCASES: Partial<Record<GroupId, Showcase>> = {
 export const EXTRA_SHOWCASES: Partial<
   Record<GroupId, (Showcase & { id: string; label: string })[]>
 > = {
+  systems: [
+    {
+      id: "gemm",
+      label: "GEMM",
+      eyebrow: "Under the hood",
+      title: "Ten steps to a busy tensor core.",
+      body: "The FP16 GEMM I built for NVIDIA Blackwell in CMU 15-642, replayed as a timeline of one SM. Each step removes whatever the tensor core was waiting on: synchronous copies become TMA loads, one buffer becomes a 4-stage pipeline, warps split into producer, MMA, and writeback roles, and finally 2-CTA clusters and two MMA consumers double the math per byte. Raise the load latency and watch which pipelines hold up.",
+      node: <GemmPipelineViz />,
+      wide: true,
+    },
+  ],
   ml: [
     {
       id: "dedup",
