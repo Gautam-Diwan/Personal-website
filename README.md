@@ -21,12 +21,14 @@ Each domain page can show an interactive showcase (`SHOWCASES` in `src/pages/Gro
 
 - **Systems:** optimizer plan selection, then execution through an ARC buffer pool
   (`src/components/viz/QueryPlanViz.tsx`, simulator in `viz/arc.ts`)
+- **Systems (on /visualizations only):** the ten-step Blackwell GEMM as a modeled timeline of one SM
+  (`src/components/viz/GemmPipelineViz.tsx`, model in `viz/gemmPipeline.ts`)
 - **ML:** Manim-style 3D walkthrough of matrix factorization trained with SGD in the browser
   (`src/components/viz/MatrixFactorizationViz.tsx`, training in `viz/mf.ts`)
 - **ML (on /visualizations only):** MinHash + banded LSH near-duplicate removal with min-label
   propagation, computed live on editable documents (`src/components/viz/MinHashDedupViz.tsx`,
   pipeline in `viz/minhash.ts`; extra demos live in `EXTRA_SHOWCASES` in `src/components/Showcase.tsx`)
-- **Web:** request lifecycle through a CQRS/BFF stack with a circuit breaker and latency waterfall
+- **Web:** the Cloud Bookstore evolving from a monolith to BFFs, Kafka and CQRS, with live requests, OpenRouter summaries and a circuit breaker
   (`src/components/viz/RequestFlowViz.tsx`)
 - **AI:** a chat terminal that renders its answer like a masked text diffusion model
   (`src/components/DiffusionTerminal.tsx`)

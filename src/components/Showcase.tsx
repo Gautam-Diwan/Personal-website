@@ -8,6 +8,10 @@ import { QueryPlanViz } from "./viz/QueryPlanViz";
 import { RecommenderGate } from "./viz/RecommenderGate";
 import { RequestFlowViz } from "./viz/RequestFlowViz";
 import { MinHashDedupViz } from "./viz/MinHashDedupViz";
+import { GemmPipelineViz } from "./viz/GemmPipelineViz";
+import { DemoGate } from "./viz/DemoGate";
+import { TechLogo } from "./TechLogo";
+import { Copy, ShoppingCart } from "lucide-react";
 
 export type Showcase = {
   eyebrow: string;
@@ -35,9 +39,21 @@ export const SHOWCASES: Partial<Record<GroupId, Showcase>> = {
   },
   web: {
     eyebrow: "Under the hood",
-    title: "Follow a request through the stack.",
-    body: "The architecture from my Cloud Bookstore CQRS platform. Reads and writes take different paths, writes emit Kafka events, a CronJob keeps the Mongo read model in sync, and recommendations are guarded by a circuit breaker. Take the recs service down and watch the breaker trip, fall back, and recover.",
-    node: <RequestFlowViz />,
+    title: "From one app to CQRS, in four moves.",
+    body: "The Cloud Bookstore I built across four assignments in CMU 17-647, replayed stage by stage: a FastAPI monolith on EC2, then services behind web and mobile BFFs, then Kubernetes with Kafka, a CRM mailer and a circuit breaker, and finally CQRS with a MongoDB read model synced from Aurora. New books get their summaries from an LLM on OpenRouter in the background. Take the recommendations service down and watch the breaker open, fail fast, and recover.",
+    node: (
+      <DemoGate
+        color="--web"
+        icon={<ShoppingCart size={28} />}
+        stat="Black Friday, 9:02 a.m."
+        title="The recommendations service just crashed. Does checkout crash with it?"
+        body="In a well-built system, no. Follow live requests through a CQRS bookstore: reads and writes take separate paths, new customers ripple out through Kafka, and a circuit breaker trips, fails fast, and heals while the rest of the store keeps selling. Watch it grow there from a single app."
+        cta="Pull the plug"
+        meta="send requests · break things on purpose"
+      >
+        <RequestFlowViz />
+      </DemoGate>
+    ),
     wide: true,
   },
   ai: {
@@ -52,6 +68,29 @@ export const SHOWCASES: Partial<Record<GroupId, Showcase>> = {
 export const EXTRA_SHOWCASES: Partial<
   Record<GroupId, (Showcase & { id: string; label: string })[]>
 > = {
+  systems: [
+    {
+      id: "gemm",
+      label: "GEMM",
+      eyebrow: "Under the hood",
+      title: "Ten steps to a busy tensor core.",
+      body: "The FP16 GEMM I built for NVIDIA Blackwell in CMU 15-642, replayed as a timeline of one SM. Each step removes whatever the tensor core was waiting on: synchronous copies become TMA loads, one buffer becomes a 4-stage pipeline, warps split into producer, MMA, and writeback roles, and finally 2-CTA clusters and two MMA consumers double the math per byte. Raise the load latency and watch which pipelines hold up.",
+      node: (
+        <DemoGate
+          color="--systems"
+          icon={<TechLogo name="nvidia" size={30} />}
+          stat="11% → 89%"
+          title="Your GPU's fastest part spends most of its time waiting."
+          body="Every token an LLM writes is mostly matrix multiplication. On an NVIDIA Blackwell, the tensor core finishes a tile in a blink, then sits idle until the next one arrives. Watch six tricks take it from 11% busy to 89%."
+          cta="Feed the tensor core"
+          meta="plays itself · ~2 min tour"
+        >
+          <GemmPipelineViz />
+        </DemoGate>
+      ),
+      wide: true,
+    },
+  ],
   ml: [
     {
       id: "dedup",
@@ -59,7 +98,19 @@ export const EXTRA_SHOWCASES: Partial<
       eyebrow: "Under the hood",
       title: "Deduplicating the web, one bucket at a time.",
       body: "The near-duplicate filter I ran over 5 million Common Crawl documents for CMU 10-805, shrunk to eight. Each document becomes a set of character shingles, then a MinHash signature. Banded LSH buckets likely duplicates without comparing every pair, and min-label propagation over the bucket graph keeps one document per cluster. It all recomputes in your browser, so edit a document and watch it join or leave a cluster.",
-      node: <MinHashDedupViz />,
+      node: (
+        <DemoGate
+          color="--ml"
+          icon={<Copy size={28} />}
+          stat="12,499,997,500,000 pairs"
+          title="LLMs learn from the web. The web repeats itself."
+          body="Common Crawl is full of copied articles, mirrored pages, and boilerplate, and training on them wastes compute and teaches models to memorize. Checking 5 million pages pairwise means 12.5 trillion comparisons. MinHash and LSH find the copies while skipping nearly all of them."
+          cta="Hunt the duplicates"
+          meta="8 documents · edit them and watch"
+        >
+          <MinHashDedupViz />
+        </DemoGate>
+      ),
       wide: true,
     },
   ],
