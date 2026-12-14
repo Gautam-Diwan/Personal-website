@@ -138,7 +138,7 @@ export function RequestFlowViz() {
   }, []);
 
   const record = (e: Omit<Entry, "id">) =>
-    setLog((l) => [{ ...e, id: nextId.current++ }, ...l].slice(0, 4));
+    setLog((l) => [{ ...e, id: nextId.current++ }, ...l].slice(0, 3));
 
   const send = useCallback(
     (kind: Kind) => {
@@ -449,13 +449,18 @@ export function RequestFlowViz() {
         </button>
       </div>
 
-      {/* Diagram spans the full width; waterfall and breaker sit beneath it */}
+      {/* Diagram spans the full width; waterfall and breaker sit side by side
+          beneath it, so the whole card fits one desktop screen */}
       <div>
-        <div className="overflow-x-auto border-b hairline px-4 py-5">
+        <div className="overflow-x-auto border-b hairline px-4 py-3">
           <svg
             ref={svgRef}
-            viewBox="0 0 960 350"
-            className="mx-auto w-full min-w-[620px] max-w-[1040px]"
+            viewBox="0 22 960 304"
+            className="mx-auto w-full min-w-[620px]"
+            style={{
+              maxWidth:
+                "max(620px, min(1040px, calc((100svh - 455px) * 3.16)))",
+            }}
             role="img"
             aria-label="Request flow through BFF, CQRS services, databases, and a circuit breaker"
           >
@@ -620,118 +625,123 @@ export function RequestFlowViz() {
           </svg>
         </div>
 
-        <div className="p-5">
-          <div className="flex items-center justify-between">
-            <p className="eyebrow">Network · waterfall</p>
-            <span className="font-mono text-xs text-muted">
-              {auto ? "auto demo · click to take over" : "manual"}
-            </span>
-          </div>
-          {/* Fixed-height slots: new rows fade in without changing the panel's height */}
-          <ul className="mt-3 grid h-[304px] grid-cols-[minmax(0,1fr)] grid-rows-4 gap-2 overflow-hidden">
-            {log.map((e) => {
-              const total = e.segs.reduce((s, x) => s + x.ms, 0);
-              const ok = e.status < 400;
-              return (
-                <motion.li
-                  key={e.id}
-                  initial={{ opacity: 0, x: -10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="h-[70px] rounded-lg border hairline bg-bg/70 px-3 py-2 font-mono text-xs"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-10 shrink-0 font-semibold text-fg">
-                      {e.method}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-fg">
-                      {e.url}
-                    </span>
-                    <span
-                      className="shrink-0 rounded px-1.5 py-0.5 font-semibold"
-                      style={{
-                        color: ok ? WEB : "rgb(var(--systems))",
-                        background: ok
-                          ? "rgb(var(--web) / 0.12)"
-                          : "rgb(var(--systems) / 0.14)",
-                      }}
-                    >
-                      {e.status}
-                    </span>
-                    <span className="w-14 shrink-0 text-right text-fg">
-                      {total >= 1000
-                        ? `${(total / 1000).toFixed(1)}s`
-                        : `${total}ms`}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-fg/10">
-                    {e.segs.map((s, i) => (
-                      <motion.span
-                        key={i}
-                        initial={{ width: 0 }}
-                        animate={{
-                          width: `${(s.ms / Math.max(total, maxMs)) * 100}%`,
-                        }}
-                        transition={{ duration: 0.5, delay: i * 0.12 }}
-                        style={{ background: s.color }}
-                        title={`${s.label}: ${s.ms}ms`}
-                      />
-                    ))}
-                  </div>
-                  <div className="mt-1 truncate text-[11px] text-muted">
-                    {e.note ?? `${e.segs.map((s) => s.label).join(" → ")}`}
-                  </div>
-                </motion.li>
-              );
-            })}
-            {log.length === 0 && (
-              <li className="font-mono text-xs text-muted">
-                Send a request to see it traced…
-              </li>
-            )}
-          </ul>
-
-          <div className="mt-4 rounded-lg border hairline p-3 font-mono text-xs">
+        <div className="grid gap-x-5 gap-y-4 px-5 py-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          <div className="min-w-0">
             <div className="flex items-center justify-between">
-              <span className="text-muted">circuit breaker</span>
-              <span className="font-semibold" style={{ color: breakerColor }}>
-                {breaker}
+              <p className="eyebrow">Network · waterfall</p>
+              <span className="font-mono text-xs text-muted">
+                {auto ? "auto demo · click to take over" : "manual"}
               </span>
             </div>
-            <div className="mt-2 flex items-center gap-2">
-              <span className="text-muted">failures</span>
-              {Array.from({ length: FAIL_THRESHOLD }, (_, i) => (
-                <span
-                  key={i}
-                  className="h-2.5 w-2.5 rounded-full border"
-                  style={{
-                    borderColor: "rgb(var(--systems))",
-                    background:
-                      i < failures ? "rgb(var(--systems))" : "transparent",
-                  }}
-                />
-              ))}
-              <span className="ml-auto text-muted">
-                trips at {FAIL_THRESHOLD}
-              </span>
-            </div>
-            {/* Always rendered so the panel keeps a constant height across breaker states */}
-            <div className="mt-2">
-              <div className="h-1.5 overflow-hidden rounded-full bg-fg/10">
-                <div
-                  className="h-full rounded-full transition-[width] duration-100"
-                  style={{
-                    width: `${breaker === "open" ? cooldown * 100 : breaker === "half-open" ? 100 : 0}%`,
-                    background: breakerColor,
-                  }}
-                />
+            {/* Fixed-height slots: new rows fade in without changing the panel's height */}
+            <ul className="mt-2.5 grid h-[226px] grid-cols-[minmax(0,1fr)] grid-rows-3 gap-2 overflow-hidden">
+              {log.map((e) => {
+                const total = e.segs.reduce((s, x) => s + x.ms, 0);
+                const ok = e.status < 400;
+                return (
+                  <motion.li
+                    key={e.id}
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    transition={{ duration: 0.3 }}
+                    className="h-[70px] rounded-lg border hairline bg-bg/70 px-3 py-2 font-mono text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="w-10 shrink-0 font-semibold text-fg">
+                        {e.method}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-fg">
+                        {e.url}
+                      </span>
+                      <span
+                        className="shrink-0 rounded px-1.5 py-0.5 font-semibold"
+                        style={{
+                          color: ok ? WEB : "rgb(var(--systems))",
+                          background: ok
+                            ? "rgb(var(--web) / 0.12)"
+                            : "rgb(var(--systems) / 0.14)",
+                        }}
+                      >
+                        {e.status}
+                      </span>
+                      <span className="w-14 shrink-0 text-right text-fg">
+                        {total >= 1000
+                          ? `${(total / 1000).toFixed(1)}s`
+                          : `${total}ms`}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 flex h-2 overflow-hidden rounded-full bg-fg/10">
+                      {e.segs.map((s, i) => (
+                        <motion.span
+                          key={i}
+                          initial={{ width: 0 }}
+                          animate={{
+                            width: `${(s.ms / Math.max(total, maxMs)) * 100}%`,
+                          }}
+                          transition={{ duration: 0.5, delay: i * 0.12 }}
+                          style={{ background: s.color }}
+                          title={`${s.label}: ${s.ms}ms`}
+                        />
+                      ))}
+                    </div>
+                    <div className="mt-1 truncate text-[11px] text-muted">
+                      {e.note ?? `${e.segs.map((s) => s.label).join(" → ")}`}
+                    </div>
+                  </motion.li>
+                );
+              })}
+              {log.length === 0 && (
+                <li className="font-mono text-xs text-muted">
+                  Send a request to see it traced…
+                </li>
+              )}
+            </ul>
+          </div>
+
+          <div className="min-w-0">
+            <p className="eyebrow">Circuit breaker</p>
+            <div className="mt-2.5 rounded-lg border hairline p-3 font-mono text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-muted">state</span>
+                <span className="font-semibold" style={{ color: breakerColor }}>
+                  {breaker}
+                </span>
               </div>
-              <div className="mt-1 text-[11px] text-muted">
-                {breaker === "open"
-                  ? "cooling down, then one half-open trial request"
-                  : breaker === "half-open"
-                    ? "half-open: the next request is a trial"
-                    : "closed: requests flow to the recs service"}
+              <div className="mt-2 flex items-center gap-2">
+                <span className="text-muted">failures</span>
+                {Array.from({ length: FAIL_THRESHOLD }, (_, i) => (
+                  <span
+                    key={i}
+                    className="h-2.5 w-2.5 rounded-full border"
+                    style={{
+                      borderColor: "rgb(var(--systems))",
+                      background:
+                        i < failures ? "rgb(var(--systems))" : "transparent",
+                    }}
+                  />
+                ))}
+                <span className="ml-auto text-muted">
+                  trips at {FAIL_THRESHOLD}
+                </span>
+              </div>
+              {/* Always rendered so the panel keeps a constant height across breaker states */}
+              <div className="mt-2">
+                <div className="h-1.5 overflow-hidden rounded-full bg-fg/10">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-100"
+                    style={{
+                      width: `${breaker === "open" ? cooldown * 100 : breaker === "half-open" ? 100 : 0}%`,
+                      background: breakerColor,
+                    }}
+                  />
+                </div>
+                <div className="mt-1 text-[11px] text-muted">
+                  {breaker === "open"
+                    ? "cooling down, then one half-open trial request"
+                    : breaker === "half-open"
+                      ? "half-open: the next request is a trial"
+                      : "closed: requests flow to the recs service"}
+                </div>
               </div>
             </div>
           </div>
