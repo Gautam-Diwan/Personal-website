@@ -289,8 +289,7 @@ function Location() {
                 </>
               ) : (
                 <>
-                  I&rsquo;m in {HOME.label}, and happy to relocate: San
-                  Francisco, New York, and Seattle are all on the table.
+                  I&rsquo;m in {HOME.label}, and happy to relocate.
                 </>
               )}
             </p>
