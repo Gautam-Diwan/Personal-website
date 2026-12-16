@@ -288,9 +288,7 @@ function Location() {
                   away from your current location, according to your IP address.
                 </>
               ) : (
-                <>
-                  I&rsquo;m in {HOME.label}, and happy to relocate.
-                </>
+                <>I&rsquo;m in {HOME.label}, and happy to relocate.</>
               )}
             </p>
           </RevealItem>
